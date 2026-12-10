@@ -1,0 +1,86 @@
+Objetivos funcionales (User Cases)
+Geometría básica
+✅ El usuario puede crear un nuevo vértice partiendo de cualquier vértice existente.
+✅ El usuario puede cambiar el vértice activo para continuar dibujando desde cualquier punto existente.
+✅ Cada tramo almacena origen, destino, dirección y longitud.
+✅ Las coordenadas de los vértices se calculan automáticamente a partir de longitud y dirección.
+
+Gestión de recintos
+✅ Un recinto puede cerrarse entre dos vértices ya existentes.
+✅ El sistema debe detectar automáticamente los caminos que delimitan el recinto.
+✅ El área del recinto debe calcularse independientemente del sentido de recorrido de los vértices.
+✅ El área debe ser la misma aunque existan varios caminos válidos entre dos vértices. (Objetivo que merece pruebas específicas).
+✅ No se debe registrar el mismo recinto dos veces.
+✅ Deben poder coexistir varios recintos dentro del mismo plano.
+✅ La superficie total debe ser la suma de todas las áreas registradas.
+
+Consistencia topológica
+✅ El cierre de un recinto no debe depender del orden en que fueron creados los segmentos.
+✅ Un vértice puede pertenecer a varios recintos.
+✅ Una pared puede compartirse entre varios recintos.
+✅ El programa no debe generar áreas negativas.
+✅ El cálculo de áreas debe funcionar aunque el polígono se recorra en sentido horario o antihorario.
+
+Edición
+✅ Deshacer debe restaurar completamente el estado anterior.
+✅ Rehacer debe recuperar el estado deshecho.
+✅ Al eliminar un segmento deben invalidarse los recintos afectados.
+✅ No deben quedar vértices huérfanos tras una eliminación.
+
+Persistencia
+✅ Exportar JSON debe conservar vértices, segmentos y áreas.
+✅ Importar JSON debe reconstruir exactamente el plano original.
+
+Representación gráfica
+✅ Todos los segmentos deben dibujarse escalados correctamente.
+✅ Todas las cotas deben mostrar la longitud real almacenada en el segmento.
+✅ Los recintos deben mostrarse visualmente rellenos.
+✅ El vértice activo debe destacarse visualmente.
+
+Objetivos añadidos:
+* Dando al enter se genere la linea.​‌
+* Las felchas del teclado cambie la dirección del dibujo.​‌
+* Se muestr el tamaño en las lineas con un estilo de dibujo de planos.
+* El dibujo continuará en el vértice de la última linea dibujada, pero debo poder seleccionar otro vertice para seguir el dibujo.
+* El hueco de número debe vaciarse tras generar una nueva línea.
+* Al cerrar un área puedo no saber la distancia de un tramo, y se deberá calcular como la distancia desde el punto activo y el punto seleccionado para cerrar el área. 
+* Dos vertices se deben unir y calcular automáticamente únicamente cuando esté habilitado el check pertinente de cerrar área.
+* El check se debe desactivar una vez se cierra el recinto. 
+* Con ctrl+z y ctrl+y deben deshacer y hacer los últimos tramos.
+* La visualización de los vértices se deben poder activar y desactivar.
+* Uan vez seleccionas un vértice, el foco debe volver al campo para poner la longitud. 
+* En el diagrama solo se debe ver el área de cada área. El área total se puede visualizar en la parte de arriba como resumen en una esquina, o en el resumen de áreas abajo a la izquierda. 
+
+Para futuro:
+* Poder modificar líneas y vértices ya creados.
+
+Notas de implementación:
+* El área se calcula por caras interiores del grafo de muros, evitando sumar ciclos compuestos o el contorno exterior como si fueran recintos.
+* El resumen muestra la superficie de cada recinto y la superficie total; la longitud global se identifica como longitud de muros.
+* Las flechas del teclado seleccionan la dirección activa y Enter añade el tramo desde el campo de longitud.
+* Cada recinto admite una altura general y zonas poligonales del techo con altura propia, dibujadas con vértices o puntos marcados dentro del recinto; los escalones se representan con líneas discontinuas.
+* El contorno de un escalón también se puede trazar desde un punto de inicio con la cruceta de direcciones y el campo de distancia; Enter añade cada lado y el cierre se hace al volver al origen o con el botón correspondiente.
+* El volumen se obtiene sumando el área de cada zona por su altura. La superficie pintable puede seleccionarse por recinto, techo completo o pared individual; las caras verticales de los escalones se incluyen en el techo.
+* La estimación de pintura usa rendimiento y capas configurables (10 m²/L y 2 capas inicialmente). Las paredes seleccionadas descuentan los huecos de puertas y ventanas que contienen; también se puede seleccionar todo el plano.
+* La tarjeta de cada recinto agrupa superficie, volumen, selección de pintura, altura, escalones y puertas/ventanas asociadas.
+* Los tramos pueden clasificarse como puertas (exterior, simple, doble o arco) o ventanas; se guardan altura, bisagra y sentido de apertura de puertas, y cantidad de ventanas.
+* Las aberturas se seleccionan desde el plano, tienen color y etiqueta propios, participan en deshacer/rehacer y se conservan al importar/exportar JSON.
+* Las puertas se dibujan como huecos con hoja y arco de giro, según bisagra, sentido y modelo; las ventanas se representan con jambas y líneas de marco.
+* La cuadrícula se ajusta a la escala del plano e incluye una escala gráfica; las cotas se separan del giro de puerta y se sitúan fuera del recinto siempre que es posible.
+* El zoom se controla con la rueda o los botones; se puede desplazar el plano arrastrándolo, incluso desde el relleno de un recinto, y restablecer la vista con «Ajustar».
+* Al hacer doble clic en un recinto, se centra y amplía su vista, ocultando el resto del plano; «Volver al plano completo» restaura el zoom y desplazamiento anteriores.
+* Los marcadores de instalaciones cercanos se separan visualmente con líneas guía sin alterar sus anclajes guardados.
+* En una puerta entre dos recintos, ambos deben compartir los vértices de las jambas y conservar el tramo entre ellas como límite topológico; la hoja abierta y su arco son símbolos, no vértices.
+* Al cerrar sobre un tramo ya existente (por ejemplo, una puerta), se reutiliza ese tramo, se recalculan las áreas y no se añade una línea duplicada.
+* Para detectar recintos, los vértices que caen sobre el interior de un tramo subdividen ese límite en el grafo, aunque el tramo siga siendo una sola medición.
+* Los cruces perpendiculares en el interior de un tramo no crean conexiones automáticas; los puntos intermedios solo subdividen el muro si hay una unión colineal explícita.
+* Las alturas, zonas de techo y parámetros de pintura se guardan en el JSON y participan en deshacer/rehacer.
+* La selección de techos y paredes para pintar se conserva por recinto al exportar/importar el JSON y al deshacer/rehacer.
+* El panel de herramientas agrupa las secciones secundarias en desplegables y mantiene el plano visible mientras se consultan opciones; en pantallas pequeñas el plano queda fijo en la parte superior.
+* Las tarjetas de recintos son plegables; al seleccionar su superficie en el plano se expande su tarjeta y se pliegan las demás.
+* El detalle técnico no aparece en la vista normal; el botón «Copiar datos del plano» copia un JSON importable con geometría, vértices de inicio y fin, aberturas, alturas, zonas de techo, cálculos y estado de vista.
+* Los JSON exportados incluyen formato y versión; se siguen aceptando los archivos anteriores sin versión. La importación valida y prepara el plano antes de cambiar el estado, y nunca modifica el archivo de origen.
+* La edición de longitud desplaza el extremo final del tramo y los tramos conectados; ofrece una vista previa, conserva la ortogonalidad o rechaza el cambio. Deshacer restaura la geometría anterior.
+* Radiadores, tomas de agua, desagües, enchufes, interruptores y elementos personalizados se anclan a un tramo, guardan posición, altura opcional, cantidad y nota, y se agrupan por recinto.
+* El tamaño de cotas, etiquetas, vértices, aberturas y marcadores se ajusta al zoom dentro de límites mínimos y máximos; la edición de dimensiones tiene una sección propia, separada de puertas, ventanas e instalaciones.
+
