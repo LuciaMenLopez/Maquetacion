@@ -45,6 +45,7 @@ let tipoAberturaBorrador = null;
 let elementosPlano = [];
 let elementoPlanoSeleccionado = null;
 let previsualizacionDimension = null;
+let paredResaltada = null;
 let siguienteIdElemento = 1;
 let seccionTrabajo = "dibujar";
 
@@ -83,19 +84,10 @@ function capaVisible(capa){
 
     if(zonaTechoEnEdicion && (capa === "vertices" || capa === "techos"))
         return true;
-    if(seccionTrabajo === "plano")
-        return document.querySelector(`[data-plan-layer="${capa}"]`).checked;
-    switch(capa){
-        case "cotas": return seccionTrabajo === "dibujar";
-        case "instalaciones": return seccionTrabajo === "recintos";
-        case "paredes": return seccionTrabajo === "pintura";
-        case "techos": return false;
-        case "vertices": return seccionTrabajo === "recintos" ||
-            (seccionTrabajo === "dibujar" && mostrarVertices);
-        case "aberturas":
-        case "superficies": return true;
-        default: throw new Error(`Capa del plano desconocida: ${capa}`);
-    }
+    const control = document.querySelector(`[data-plan-layer="${capa}"]`);
+    if(!control)
+        throw new Error(`Capa del plano desconocida: ${capa}`);
+    return control.checked;
 }
 
 
@@ -222,14 +214,6 @@ function actualizarAberturas(){
             "Selecciona un tramo del plano o de la lista para empezar.";
         editor.innerHTML = "";
     }else{
-        const recinto = areas.find(area => area.id === recintoEnfocado);
-        const longitudVisible = recinto
-            ? obtenerTramosRecinto(recinto)
-                .filter(tramo => tramo.indice === segmentoSeleccionado)
-                .reduce((total, tramo) =>
-                    total + distanciaPuntos(tramo.inicio, tramo.fin), 0)
-            : seleccionado.len;
-        const tramoParcial = recinto && longitudVisible < seleccionado.len - 1e-7;
         const apertura = tipoAberturaBorrador === "pared"
             ? null
             : tipoAberturaBorrador
@@ -242,7 +226,7 @@ function actualizarAberturas(){
             seleccionado.apertura.tipo !== tipoAberturaBorrador;
         resumenSeleccion.innerHTML = `
             <strong>Tramo ${segmentoSeleccionado + 1}</strong>
-            <span>${seleccionado.len.toFixed(2)} m de ancho</span>
+            <span>${seleccionado.len.toFixed(2)} m · V${seleccionado.desde + 1} (ID ${seleccionado.desde}) → V${seleccionado.hasta + 1} (ID ${seleccionado.hasta})</span>
             ${seleccionado.apertura
                 ? `<span class="opening-tag ${seleccionado.apertura.tipo}">${seleccionado.apertura.tipo === "puerta" ? "Puerta" : "Ventana"}</span>`
                 : ""}
@@ -251,9 +235,6 @@ function actualizarAberturas(){
                 aria-label="Deseleccionar tramo ${segmentoSeleccionado + 1}">
                 Quitar selección
             </button>
-            ${tramoParcial
-                ? '<small class="partial-segment-note">En este recinto se muestra solo una parte; los cambios afectan al tramo completo.</small>'
-                : ""}
         `;
         editor.innerHTML = apertura
             ? renderEditorAbertura(seleccionado, apertura, pendiente)
@@ -308,11 +289,14 @@ function actualizarEditorDimension(segmento){
         : null;
     const resumenPreview = preview
         ? `<p class="dimension-preview-status" role="status">
-            Se moverán ${preview.verticesMovidos.length} vértices; el vértice
-            ${preview.verticeId + 1} quedará en
-            (${preview.nuevaPosicion.x.toFixed(2)}, ${preview.nuevaPosicion.y.toFixed(2)}) m.
+            Se moverán ${preview.verticesMovidos.length} vértices; V${preview.verticeId + 1}
+            (ID ${preview.verticeId}) quedará en
+            (${preview.nuevaPosicion.x.toFixed(3)}, ${preview.nuevaPosicion.y.toFixed(3)}) m.
+            Vértices afectados: ${preview.verticesMovidos.map(id =>
+                `V${id + 1} (ID ${id})`
+            ).join(", ")}.
             Tramos: ${preview.segmentosAfectados.map(tramo =>
-                `${tramo.indice + 1} (${tramo.longitud.toFixed(2)} m)`
+                `${tramo.indice + 1} (ID ${segmentos[tramo.indice].desde}–${segmentos[tramo.indice].hasta}: ${tramo.longitud.toFixed(2)} m)`
             ).join(", ")}.
             Áreas: ${preview.areas.map(area => {
                 const anterior = areas.find(item => item.id === area.id);
@@ -327,8 +311,14 @@ function actualizarEditorDimension(segmento){
     contenedor.innerHTML = `
         <section class="dimension-editor">
             <h3>Dimensión del tramo</h3>
-            <p>La vista previa desplaza el extremo final y propaga el ajuste por los
-                muros perpendiculares conectados. Se rechazan geometrías inválidas.</p>
+            <p>Elige el extremo que se desplaza. La vista previa muestra los muros
+                y vértices afectados antes de aplicar el cambio. Las instalaciones
+                mantienen su posición proporcional en el tramo.</p>
+            <label class="field-label" for="extremoDimension">Extremo que se mueve</label>
+            <select id="extremoDimension">
+                <option value="hasta" ${!preview || preview.extremo === "hasta" ? "selected" : ""}>Final: V${segmento.hasta + 1} (ID ${segmento.hasta})</option>
+                <option value="desde" ${preview && preview.extremo === "desde" ? "selected" : ""}>Inicio: V${segmento.desde + 1} (ID ${segmento.desde})</option>
+            </select>
             <label class="field-label" for="longitudTramoSeleccionado">
                 Nueva longitud <span>metros</span>
             </label>
@@ -664,15 +654,11 @@ function actualizarListaElementosPlano(){
 
     const lista = document.getElementById("listaElementosPlano");
     const resumen = document.getElementById("resumenInstalaciones");
-    const visibles = recintoEnfocado
-        ? elementosPlano.filter(elemento => elemento.roomId === recintoEnfocado)
-        : elementosPlano;
+    const visibles = elementosPlano;
     resumen.textContent =
         `${visibles.length} ${visibles.length === 1 ? "elemento" : "elementos"}`;
     if(!visibles.length){
-        lista.innerHTML = recintoEnfocado
-            ? '<p class="empty-state">No hay instalaciones asignadas a este recinto.</p>'
-            : '<p class="empty-state">Todavía no hay elementos registrados.</p>';
+        lista.innerHTML = '<p class="empty-state">Todavía no hay elementos registrados.</p>';
         return;
     }
 
@@ -871,6 +857,7 @@ function etiquetaTipoPuerta(modelo){
 function actualizarAlturas(){
 
     const contenedor = document.getElementById("listaAlturas");
+    paredResaltada = null;
     if(!areas.length){
         contenedor.innerHTML =
             '<p class="empty-state">Cierra un recinto para asignar su altura.</p>';
@@ -1868,6 +1855,8 @@ function obtenerTramosRecinto(recinto){
 
 function dibujar(){
 
+    document.getElementById("btnEnfocarRecinto").hidden =
+        !recintoSeleccionado || recintoEnfocado === recintoSeleccionado;
     document.querySelectorAll(".room-height-card").forEach(card => {
         card.classList.toggle("room-active",
             seccionTrabajo === "pintura" && card.dataset.roomId === recintoSeleccionado);
@@ -1954,23 +1943,15 @@ function dibujar(){
         };
     }
 
-    const areasVisibles = recintoEnfocado
-        ? areas.filter(area => area.id === recintoEnfocado)
-        : areas;
-    const tramosVisibles = recintoEnfocado && areasVisibles.length
-        ? obtenerTramosRecinto(areasVisibles[0])
-        : segmentos.map((segmento, indice) => ({
+    const areasVisibles = areas;
+    const tramosVisibles = segmentos.map((segmento, indice) => ({
             segmento, indice,
             inicio: vertices[segmento.desde],
             fin: vertices[segmento.hasta],
             desde: 0,
             hasta: 1
         }));
-    const verticesVisibles = recintoEnfocado
-        ? [...new Set(areasVisibles.flatMap(area => area.vertices))]
-            .map(id => vertices[id])
-            .filter(Boolean)
-        : vertices;
+    const verticesVisibles = vertices;
 	
 	areasVisibles.forEach(area => {
 
@@ -2307,13 +2288,19 @@ function dibujar(){
 		marca(bx,by,nx,ny,escalaVisual);
     });
 
-    if(capaVisible("paredes")){
+    if(capaVisible("paredes") || paredResaltada){
         const recintosParedes = seccionTrabajo === "pintura" && recintoSeleccionado
-            ? areasVisibles.filter(area => area.id === recintoSeleccionado)
+            ? areasVisibles.filter(area => area.id === recintoSeleccionado ||
+                (paredResaltada && area.id === paredResaltada.roomId))
             : areasVisibles;
         recintosParedes.forEach(recinto => {
             const puntos = puntosDelRecinto(recinto);
             (recinto.paintWalls || []).forEach((pared, indice) => {
+                const resaltada = paredResaltada &&
+                    paredResaltada.roomId === recinto.id &&
+                    paredResaltada.key === pared.key;
+                if(!capaVisible("paredes") && !resaltada)
+                    return;
                 const medio = {
                     x: (pared.start.x + pared.end.x) / 2,
                     y: (pared.start.y + pared.end.y) / 2
@@ -2327,14 +2314,37 @@ function dibujar(){
                 if(!longitud)
                     return;
                 const posicion = conv(medio);
+                const inicioPared = conv(pared.start);
+                const finPared = conv(pared.end);
+                if(resaltada){
+                    const lineaPared = crearLineaPlano(
+                        inicioPared.x, inicioPared.y, finPared.x, finPared.y,
+                        "#f59e0b", 6, undefined, escalaVisual
+                    );
+                    lineaPared.setAttribute("data-highlighted-wall", pared.key);
+                }
+                const etiquetaX = posicion.x + dx / longitud * 28 * escalaVisual;
+                const etiquetaY = posicion.y - dy / longitud * 28 * escalaVisual;
+                const enlace = crearLineaPlano(
+                    posicion.x, posicion.y, etiquetaX, etiquetaY,
+                    resaltada ? "#b45309" : "#64748b", 1.5, undefined, escalaVisual
+                );
+                enlace.setAttribute("data-paint-wall-link", pared.key);
+                const ancla = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                ancla.setAttribute("cx", posicion.x);
+                ancla.setAttribute("cy", posicion.y);
+                ancla.setAttribute("r", 2.5 * escalaVisual);
+                ancla.setAttribute("fill", resaltada ? "#b45309" : "#475569");
+                ancla.setAttribute("pointer-events", "none");
+                svg.appendChild(ancla);
                 const etiqueta = document.createElementNS("http://www.w3.org/2000/svg", "text");
-                etiqueta.setAttribute("x", posicion.x + dx / longitud * 22 * escalaVisual);
-                etiqueta.setAttribute("y", posicion.y - dy / longitud * 22 * escalaVisual);
+                etiqueta.setAttribute("x", etiquetaX);
+                etiqueta.setAttribute("y", etiquetaY);
                 etiqueta.setAttribute("text-anchor", "middle");
                 etiqueta.setAttribute("dominant-baseline", "middle");
                 etiqueta.setAttribute("font-size", 13 * escalaTexto);
                 etiqueta.setAttribute("font-weight", "700");
-                etiqueta.setAttribute("fill", pared.selected ? "#1d4ed8" : "#64748b");
+                etiqueta.setAttribute("fill", resaltada ? "#b45309" : pared.selected ? "#1d4ed8" : "#64748b");
                 etiqueta.setAttribute("stroke", "#fff");
                 etiqueta.setAttribute("stroke-width", 5 * escalaTexto);
                 etiqueta.setAttribute("paint-order", "stroke");
@@ -2351,12 +2361,6 @@ function dibujar(){
 	if(previsualizacionDimension && seccionTrabajo === "recintos"){
 		const preview = previsualizacionDimension;
 		preview.segmentosAfectados.forEach(tramo => {
-        if(
-            recintoEnfocado &&
-            !tramosVisibles.some(visible => visible.indice === tramo.indice)
-        ){
-            return;
-        }
             const segmento = segmentos[tramo.indice];
             const inicio = preview.verticesNuevos[segmento.desde];
             const fin = preview.verticesNuevos[segmento.hasta];
@@ -2388,19 +2392,21 @@ function dibujar(){
                 svg.appendChild(linea);
             });
 		});
-		const puntoPreview = conv(preview.nuevaPosicion);
-		const marcaPreview = document.createElementNS(
-		    "http://www.w3.org/2000/svg",
-		    "circle"
-		);
-		marcaPreview.setAttribute("cx", puntoPreview.x);
-		marcaPreview.setAttribute("cy", puntoPreview.y);
-		marcaPreview.setAttribute("r", 7 * escalaVisual);
-		marcaPreview.setAttribute("fill", "#16a34a");
-		marcaPreview.setAttribute("stroke", "#fff");
-		marcaPreview.setAttribute("stroke-width", 2 * escalaVisual);
-		marcaPreview.setAttribute("pointer-events", "none");
-		svg.appendChild(marcaPreview);
+        preview.verticesMovidos.forEach(id => {
+            const puntoPreview = conv(preview.verticesNuevos[id]);
+            const marcaPreview = document.createElementNS(
+                "http://www.w3.org/2000/svg", "circle"
+            );
+            marcaPreview.setAttribute("cx", puntoPreview.x);
+            marcaPreview.setAttribute("cy", puntoPreview.y);
+            marcaPreview.setAttribute("r", 7 * escalaVisual);
+            marcaPreview.setAttribute("fill", "#16a34a");
+            marcaPreview.setAttribute("stroke", "#fff");
+            marcaPreview.setAttribute("stroke-width", 2 * escalaVisual);
+            marcaPreview.setAttribute("pointer-events", "none");
+            marcaPreview.setAttribute("data-dimension-preview-vertex", String(id));
+            svg.appendChild(marcaPreview);
+        });
     }
 
     if(!zonaTechoEnEdicion) tramosVisibles.forEach(({ indice, inicio, fin }) => {
@@ -2429,9 +2435,6 @@ function dibujar(){
 
     const centrosMarcadores = [];
     if(capaVisible("instalaciones")) elementosPlano.forEach(elemento => {
-        if(recintoEnfocado && elemento.roomId !== recintoEnfocado)
-            return;
-
         const segmento = segmentos.find(tramo =>
             (tramo.desde === elemento.desde && tramo.hasta === elemento.hasta) ||
             (tramo.desde === elemento.hasta && tramo.hasta === elemento.desde)
@@ -2441,21 +2444,6 @@ function dibujar(){
         const inicio = vertices[segmento.desde];
         const fin = vertices[segmento.hasta];
         const fraccion = elemento.posicion;
-        const posicion = fraccion * distanciaPuntos(inicio, fin);
-        if(
-            recintoEnfocado &&
-            !tramosVisibles.some(visible => {
-                const solapamiento = solapamientoEnArista(
-                    inicio, fin, visible.inicio, visible.fin
-                );
-                return solapamiento &&
-                    posicion >= solapamiento.desde - 1e-7 &&
-                    posicion <= solapamiento.hasta + 1e-7;
-            })
-        ){
-            return;
-        }
-
         const a = conv(inicio);
         const b = conv(fin);
         const dx = b.x - a.x;
@@ -2523,6 +2511,16 @@ function dibujar(){
                 escalaVisual
             );
             lineaAnclaje.setAttribute("data-plan-installation-link", String(elemento.id));
+        const ancla = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        ancla.setAttribute("cx", anclaX);
+        ancla.setAttribute("cy", anclaY);
+        ancla.setAttribute("r", 3 * escalaVisual);
+        ancla.setAttribute("fill", colorElementoPlano(elemento.tipo));
+        ancla.setAttribute("stroke", "#fff");
+        ancla.setAttribute("stroke-width", escalaVisual);
+        ancla.setAttribute("pointer-events", "none");
+        ancla.setAttribute("data-plan-installation-anchor", String(elemento.id));
+        svg.appendChild(ancla);
         const circulo = document.createElementNS(
             "http://www.w3.org/2000/svg",
             "circle"
@@ -2578,6 +2576,34 @@ function dibujar(){
             lineaZona.setAttribute("pointer-events", "none");
             svg.appendChild(lineaZona);
         }
+        zonaTechoEnEdicion.points.forEach((punto, indice) => {
+            const posicion = conv(punto);
+            const marca = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            marca.setAttribute("cx", posicion.x);
+            marca.setAttribute("cy", posicion.y);
+            marca.setAttribute("r", (indice === zonaTechoEnEdicion.points.length - 1 ? 6 : 4) * escalaVisual);
+            marca.setAttribute("fill", indice === zonaTechoEnEdicion.points.length - 1 ? "#b45309" : "#f59e0b");
+            marca.setAttribute("stroke", "#fff");
+            marca.setAttribute("stroke-width", 2 * escalaVisual);
+            marca.setAttribute("pointer-events", "none");
+            marca.setAttribute("data-ceiling-point", String(indice + 1));
+            svg.appendChild(marca);
+            if(indice === 0)
+                return;
+            const anterior = conv(zonaTechoEnEdicion.points[indice - 1]);
+            const texto = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            texto.setAttribute("x", (anterior.x + posicion.x) / 2);
+            texto.setAttribute("y", (anterior.y + posicion.y) / 2 - 7 * escalaVisual);
+            texto.setAttribute("text-anchor", "middle");
+            texto.setAttribute("font-size", 12 * escalaTexto);
+            texto.setAttribute("fill", "#92400e");
+            texto.setAttribute("stroke", "#fff");
+            texto.setAttribute("stroke-width", 4 * escalaTexto);
+            texto.setAttribute("paint-order", "stroke");
+            texto.setAttribute("pointer-events", "none");
+            texto.textContent = `${distanciaPuntos(zonaTechoEnEdicion.points[indice - 1], punto).toFixed(2)} m`;
+            svg.appendChild(texto);
+        });
     }
 
     if(seccionTrabajo === "recintos" && !zonaTechoEnEdicion &&
@@ -2601,7 +2627,7 @@ function dibujar(){
             etiqueta.setAttribute("paint-order", "stroke");
             etiqueta.setAttribute("pointer-events", "none");
             etiqueta.setAttribute("data-installation-endpoint", extremo.texto);
-            etiqueta.textContent = `${extremo.texto} V${extremo.id + 1}`;
+            etiqueta.textContent = `${extremo.texto} V${extremo.id + 1} (ID ${extremo.id})`;
             svg.appendChild(etiqueta);
         });
     }
@@ -2654,6 +2680,11 @@ function dibujar(){
 
                     if(zonaTechoEnEdicion){
                         event.stopPropagation();
+                        if(zonaTechoEnEdicion.closed){
+                            mensajeZonaTecho = "El contorno ya está cerrado.";
+                            actualizarAlturas();
+                            return;
+                        }
                         const recinto = areas.find(area =>
                             area.id === zonaTechoEnEdicion.areaId
                         );
@@ -2667,9 +2698,7 @@ function dibujar(){
                             zonaTechoEnEdicion.points.length >= 3 &&
                             zonaTechoEnEdicion.points[0].id === v.id
                         ){
-                            zonaTechoEnEdicion.closed = true;
-                            mensajeZonaTecho = "";
-                            actualizar();
+                            cerrarContornoZonaTecho();
                             return;
                         }
                         if(zonaTechoEnEdicion.points.some(punto =>
@@ -2678,6 +2707,16 @@ function dibujar(){
                             return;
                         }
 
+                        const ultimo = zonaTechoEnEdicion.points[
+                            zonaTechoEnEdicion.points.length - 1
+                        ];
+                        if(ultimo && !segmentoDentroDePoligono(
+                            ultimo, v, puntosDelRecinto(recinto)
+                        )){
+                            mensajeZonaTecho = "El tramo debe permanecer dentro del recinto.";
+                            actualizarAlturas();
+                            return;
+                        }
                         zonaTechoEnEdicion.points.push({
                             id: v.id,
                             x: v.x,
@@ -3565,11 +3604,6 @@ function iniciarZonaTecho(roomId){
     mensajeZonaTecho = "";
     modoCerrar = false;
     actualizarBotonCerrar();
-    if(!mostrarVertices){
-        mostrarVertices = true;
-        document.getElementById("btnToggleVertices").textContent =
-            "👁 Ocultar vértices";
-    }
     actualizar();
     document.getElementById("longitud").focus();
 }
@@ -3731,6 +3765,8 @@ function agregarTramoZonaTecho(dir, longitud){
 
 function segmentoDentroDePoligono(a, b, poligono){
 
+    if(!puntoDentroDePoligono(a, poligono) || !puntoDentroDePoligono(b, poligono))
+        return false;
     for(const fraccion of [0.1, 0.25, 0.5, 0.75, 0.9]){
         const punto = {
             x: a.x + (b.x - a.x) * fraccion,
@@ -3947,11 +3983,6 @@ function seleccionarRecinto(roomId, alternar = true){
         return;
     }
 
-    if(recintoEnfocado !== roomId){
-        enfocarRecinto(roomId);
-        return;
-    }
-
     recintoSeleccionado = roomId;
     if(seccionTrabajo === "dibujar")
         seleccionarSeccionTrabajo("recintos");
@@ -3974,28 +4005,11 @@ function enfocarRecinto(roomId){
     const recinto = areas.find(area => area.id === roomId);
     if(!recinto)
         return;
-    const edicionFueraDelRecinto = elementosPlano.some(elemento =>
-        elemento.id === elementoPlanoSeleccionado && elemento.roomId !== roomId
-    );
-
     if(!recintoEnfocado){
         vistaCompletaAnterior = {
             zoom: zoomPlano,
             desplazamiento: { ...desplazamientoPlano }
         };
-    }
-
-    if(
-        segmentoSeleccionado !== null &&
-        (
-            !segmentos[segmentoSeleccionado] ||
-            !tramoPerteneceAlRecinto(
-                segmentos[segmentoSeleccionado],
-                recinto
-            )
-        )
-    ){
-        limpiarSeleccionSegmento();
     }
 
     recintoEnfocado = roomId;
@@ -4004,10 +4018,6 @@ function enfocarRecinto(roomId){
     document.getElementById("btnVolverPlanoCompleto").hidden = false;
     actualizarIndicadorZoom();
     seleccionarRecinto(roomId, false);
-    if(edicionFueraDelRecinto){
-        elementoPlanoSeleccionado = null;
-        actualizarElementosPlano();
-    }
 }
 
 function volverVistaCompleta(){
@@ -4062,39 +4072,59 @@ function limpiarSeleccionSegmento(){
     actualizar();
 }
 
-function calcularCambioDimension(indice, longitud){
+function orientacionCasiOrtogonal(dx, dy){
+
+    const mayor = Math.max(Math.abs(dx), Math.abs(dy));
+    const menor = Math.min(Math.abs(dx), Math.abs(dy));
+    if(mayor <= 1e-8 || menor > 0.01 || menor > mayor * 0.05)
+        return null;
+    return Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
+}
+
+function calcularCambioDimension(indice, longitud, extremoMovido = "hasta"){
 
     const segmento = segmentos[indice];
     if(!segmento || !Number.isFinite(longitud) || longitud <= 0)
         throw new Error("Introduce una longitud mayor que cero.");
+    if(extremoMovido !== "desde" && extremoMovido !== "hasta")
+        throw new Error("Elige el extremo que quieres mover.");
 
-    const inicio = vertices[segmento.desde];
-    const extremo = vertices[segmento.hasta];
+    const fijoId = extremoMovido === "hasta" ? segmento.desde : segmento.hasta;
+    const movilId = segmento[extremoMovido];
+    const inicio = vertices[fijoId];
+    const extremo = vertices[movilId];
     const tolerancia = 1e-8;
     if(Math.abs(distanciaPuntos(inicio, extremo) - longitud) <= tolerancia){
         throw new Error("La nueva longitud coincide con la que ya tiene el tramo.");
     }
-    const horizontal = Math.abs(inicio.y - extremo.y) <= tolerancia;
-    const vertical = Math.abs(inicio.x - extremo.x) <= tolerancia;
-    if(horizontal === vertical){
-        throw new Error("Solo se pueden editar tramos horizontales o verticales.");
-    }
+    const orientacion = orientacionCasiOrtogonal(
+        extremo.x - inicio.x, extremo.y - inicio.y
+    );
+    if(!orientacion)
+        throw new Error("Solo se pueden editar tramos horizontales, verticales o ligeramente inclinados.");
 
+    const horizontal = orientacion === "horizontal";
+    const diferenciaMenor = horizontal
+        ? extremo.y - inicio.y
+        : extremo.x - inicio.x;
+    if(longitud <= Math.abs(diferenciaMenor))
+        throw new Error("La longitud es demasiado pequeña para conservar el desplazamiento lateral de este tramo.");
+    const distanciaEje = Math.sqrt(longitud * longitud - diferenciaMenor * diferenciaMenor);
     const nuevaPosicion = horizontal
         ? {
-            x: inicio.x + Math.sign(extremo.x - inicio.x) * longitud,
+            x: inicio.x + Math.sign(extremo.x - inicio.x) * distanciaEje,
             y: extremo.y
         }
         : {
             x: extremo.x,
-            y: inicio.y + Math.sign(extremo.y - inicio.y) * longitud
+            y: inicio.y + Math.sign(extremo.y - inicio.y) * distanciaEje
         };
     const desplazamiento = horizontal
         ? nuevaPosicion.x - extremo.x
         : nuevaPosicion.y - extremo.y;
-    const verticesMovidos = new Set([segmento.hasta]);
-    const colaVertices = [segmento.hasta];
-    const recorrerHorizontal = vertical;
+    const verticesMovidos = new Set([movilId]);
+    const colaVertices = [movilId];
+    const recorrerHorizontal = !horizontal;
 
     while(colaVertices.length){
         const verticeId = colaVertices.pop();
@@ -4122,7 +4152,7 @@ function calcularCambioDimension(indice, longitud){
         });
     }
 
-    if(verticesMovidos.has(segmento.desde)){
+    if(verticesMovidos.has(fijoId)){
         throw new Error(
             "La pared forma un ciclo ortogonal que no permite ajustar este lado de forma independiente."
         );
@@ -4163,14 +4193,22 @@ function calcularCambioDimension(indice, longitud){
             2 * (tramo.apertura.marco || 0) >= longitudNueva){
             throw new Error(`El marco de la puerta del tramo ${tramoIndice + 1} no cabe en la nueva longitud.`);
         }
-        if(
-            Math.abs(antiguoDx * dy - antiguoDy * dx) >
-                tolerancia * Math.max(1, longitudNueva * Math.hypot(antiguoDx, antiguoDy)) ||
-            antiguoDx * dx + antiguoDy * dy <= 0
-        ){
+        const orientacionAnterior = orientacionCasiOrtogonal(antiguoDx, antiguoDy);
+        const orientacionNueva = orientacionCasiOrtogonal(dx, dy);
+        const conservaDesplazamientoLateral = orientacionAnterior === "horizontal"
+            ? Math.abs(dy - antiguoDy) <= tolerancia
+            : orientacionAnterior === "vertical"
+                ? Math.abs(dx - antiguoDx) <= tolerancia
+                : false;
+        const conservaAngulo = Math.abs(antiguoDx * dy - antiguoDy * dx) <=
+            tolerancia * Math.max(1, longitudNueva * Math.hypot(antiguoDx, antiguoDy));
+        if(antiguoDx * dx + antiguoDy * dy <= 0 ||
+            (!conservaAngulo && !(conservaDesplazamientoLateral &&
+                orientacionAnterior === orientacionNueva))){
             throw new Error(
-                `El cambio alteraría la orientación del tramo ${tramoIndice + 1}. ` +
-                "Ajusta primero la geometría para mantener los muros alineados."
+                `El cambio alteraría demasiado el tramo ${tramoIndice + 1} ` +
+                `(V${tramo.desde + 1}, ID ${tramo.desde} → V${tramo.hasta + 1}, ID ${tramo.hasta}). ` +
+                "Prueba a mover el otro extremo."
             );
         }
 
@@ -4180,15 +4218,72 @@ function calcularCambioDimension(indice, longitud){
         });
     });
 
+    for(const afectado of segmentosAfectados){
+        const tramo = segmentos[afectado.indice];
+        for(let i = 0; i < segmentos.length; i++){
+            if(i === afectado.indice)
+                continue;
+            const otro = segmentos[i];
+            if(tramo.desde === otro.desde || tramo.desde === otro.hasta ||
+                tramo.hasta === otro.desde || tramo.hasta === otro.hasta)
+                continue;
+            const antes = segmentosSeCruzanEnInterior(
+                vertices[tramo.desde], vertices[tramo.hasta],
+                vertices[otro.desde], vertices[otro.hasta]
+            );
+            if(!antes && segmentosSeCruzanEnInterior(
+                verticesNuevos[tramo.desde], verticesNuevos[tramo.hasta],
+                verticesNuevos[otro.desde], verticesNuevos[otro.hasta]
+            )){
+                throw new Error(
+                    `El cambio cruzaría el tramo ${afectado.indice + 1} ` +
+                    `(ID ${tramo.desde}–${tramo.hasta}) con el tramo ${i + 1} ` +
+                    `(ID ${otro.desde}–${otro.hasta}).`
+                );
+            }
+        }
+    }
+
+    const estadosParedes = new Map(areas.map(area => [
+        area.id,
+        new Map(obtenerParedesRecinto(area).flatMap(pared =>
+            pared.edges.map(edge => [
+                edge, area.paintSelection.walls[pared.key] !== false
+            ])
+        ))
+    ]));
     const verticesAnteriores = vertices;
     const areasAnteriores = areas;
     let areasNuevas;
     try{
         vertices = verticesNuevos;
         recalcularAreas();
+        areas.forEach(area => {
+            const estados = estadosParedes.get(area.id);
+            if(!estados)
+                return;
+            const seleccion = {};
+            obtenerParedesRecinto(area).forEach(pared => {
+                const valores = new Set(pared.edges.map(edge => estados.get(edge)));
+                if(valores.size !== 1 || valores.has(undefined))
+                    throw new Error("El cambio uniría o modificaría paredes con selecciones de pintura distintas.");
+                if(valores.has(false))
+                    seleccion[pared.key] = false;
+            });
+            area.paintSelection.walls = seleccion;
+        });
+        calcularDatosRecintos();
+        areas.forEach(area => {
+            const anterior = areasAnteriores.find(item => item.id === area.id);
+            if(poligonoSeCruza(puntosDelRecinto(area)))
+                throw new Error("El cambio cruzaría las paredes de un recinto.");
+            if(area.errorZona && anterior && !anterior.errorZona)
+                throw new Error(`El cambio dejaría una zona de techo fuera del recinto ${areas.indexOf(area) + 1}.`);
+        });
         areasNuevas = areas.map(area => ({
             id: area.id,
-            area: area.area
+            area: area.area,
+            paintSelection: area.paintSelection
         }));
     }finally{
         vertices = verticesAnteriores;
@@ -4210,7 +4305,8 @@ function calcularCambioDimension(indice, longitud){
     return {
         segmentoIndice: indice,
         longitud,
-        verticeId: segmento.hasta,
+        extremo: extremoMovido,
+        verticeId: movilId,
         nuevaPosicion,
         verticesNuevos,
         verticesMovidos: [...verticesMovidos],
@@ -4227,7 +4323,8 @@ function previsualizarCambioDimension(){
         );
         previsualizacionDimension = calcularCambioDimension(
             segmentoSeleccionado,
-            longitud
+            longitud,
+            document.getElementById("extremoDimension").value
         );
         actualizarAberturas();
         dibujar();
@@ -4242,9 +4339,17 @@ function aplicarCambioDimension(){
         document.getElementById("longitudTramoSeleccionado").value
     );
     try{
-        const cambio = calcularCambioDimension(segmentoSeleccionado, longitud);
+        const cambio = calcularCambioDimension(
+            segmentoSeleccionado, longitud,
+            document.getElementById("extremoDimension").value
+        );
         guardarEstado();
         vertices = cambio.verticesNuevos.map(vertice => ({ ...vertice }));
+        cambio.areas.forEach(nueva => {
+            const area = areas.find(item => item.id === nueva.id);
+            if(area)
+                area.paintSelection = nueva.paintSelection;
+        });
         cambio.segmentosAfectados.forEach(tramo => {
             segmentos[tramo.indice].len = tramo.longitud;
         });
@@ -5450,6 +5555,7 @@ function toggleVertices(){
 
     mostrarVertices =
         !mostrarVertices;
+    document.querySelector('[data-plan-layer="vertices"]').checked = mostrarVertices;
 
     document.getElementById("btnToggleVertices").textContent =
         mostrarVertices
@@ -5479,6 +5585,10 @@ document.getElementById("btnVolverPlanoCompleto").addEventListener(
     "click",
     volverVistaCompleta
 );
+document.getElementById("btnEnfocarRecinto").addEventListener("click", () => {
+    if(recintoSeleccionado)
+        enfocarRecinto(recintoSeleccionado);
+});
 
 svg.addEventListener("wheel", event => {
     event.preventDefault();
@@ -5590,6 +5700,12 @@ svg.addEventListener("click", event => {
     if(!zonaTechoEnEdicion || event.target.closest("circle"))
         return;
 
+    if(zonaTechoEnEdicion.closed){
+        mensajeZonaTecho = "El contorno ya está cerrado.";
+        actualizarAlturas();
+        return;
+    }
+
     if(!transformacionPlano)
         return;
 
@@ -5622,6 +5738,14 @@ svg.addEventListener("click", event => {
         return;
     }
 
+    const ultimo = zonaTechoEnEdicion.points[zonaTechoEnEdicion.points.length - 1];
+    if(ultimo && !segmentoDentroDePoligono(
+        ultimo, punto, puntosDelRecinto(recinto)
+    )){
+        mensajeZonaTecho = "El tramo debe permanecer dentro del recinto.";
+        actualizarAlturas();
+        return;
+    }
     zonaTechoEnEdicion.points.push(punto);
     mensajeZonaTecho = "";
     actualizar();
@@ -5669,13 +5793,44 @@ document
     );
 
 document.getElementById("listaAlturas").addEventListener("change", gestionarCambioAlturas);
+function resaltarParedDesdeOpcion(opcion){
+
+    const campo = opcion && opcion.querySelector("[data-paint-wall]");
+    const siguiente = campo
+        ? { roomId: campo.dataset.roomId, key: campo.dataset.paintWall }
+        : null;
+    if((paredResaltada && `${paredResaltada.roomId}|${paredResaltada.key}`) ===
+        (siguiente && `${siguiente.roomId}|${siguiente.key}`))
+        return;
+    paredResaltada = siguiente;
+    dibujar();
+}
+
+document.getElementById("listaAlturas").addEventListener("mouseover", event => {
+    const opcion = event.target.closest(".wall-paint-choice");
+    if(opcion && !opcion.contains(event.relatedTarget))
+        resaltarParedDesdeOpcion(opcion);
+});
+document.getElementById("listaAlturas").addEventListener("mouseout", event => {
+    const opcion = event.target.closest(".wall-paint-choice");
+    if(opcion && !opcion.contains(event.relatedTarget))
+        resaltarParedDesdeOpcion(null);
+});
+document.getElementById("listaAlturas").addEventListener("focusin", event => {
+    resaltarParedDesdeOpcion(event.target.closest(".wall-paint-choice"));
+});
+document.getElementById("listaAlturas").addEventListener("focusout", event => {
+    if(event.target.closest(".wall-paint-choice") &&
+        !event.target.closest(".wall-paint-choice").contains(event.relatedTarget))
+        resaltarParedDesdeOpcion(null);
+});
 document.getElementById("listaAlturas").addEventListener("click", event => {
     const tarjeta = event.target.closest(".room-height-card");
     const encabezado = event.target.closest(".room-height-heading");
     if(tarjeta && encabezado){
         if(!tarjeta.open){
             event.preventDefault();
-            enfocarRecinto(tarjeta.dataset.roomId);
+            seleccionarRecinto(tarjeta.dataset.roomId, false);
         }else if(recintoEnfocado === tarjeta.dataset.roomId){
             volverVistaCompleta();
         }
@@ -5768,6 +5923,16 @@ document.getElementById("editorDimensiones").addEventListener("click", event => 
         dibujar();
     }
 });
+document.getElementById("editorDimensiones").addEventListener("input", event => {
+    if(!previsualizacionDimension ||
+        !["longitudTramoSeleccionado", "extremoDimension"].includes(event.target.id))
+        return;
+    previsualizacionDimension = null;
+    document.querySelector("#editorDimensiones .dimension-preview-status").remove();
+    document.getElementById("aplicarDimension").remove();
+    document.getElementById("cancelarDimension").remove();
+    dibujar();
+});
 document.getElementById("editorElementoPlano").addEventListener("click", event => {
     if(event.target.closest("#guardarElementoPlano")){
         guardarElementoPlano();
@@ -5802,19 +5967,18 @@ document.getElementById("btnPintarTodoElPlano").addEventListener(
 );
 document.querySelectorAll(".workspace-tab").forEach(boton => {
     boton.addEventListener("click", () => {
-        const anterior = seccionTrabajo;
-        const destino = boton.dataset.workspace;
-        seleccionarSeccionTrabajo(destino);
-        if(anterior === "plano" && seccionTrabajo === destino &&
-            (destino === "recintos" || destino === "pintura") &&
-            recintoSeleccionado && recintosExpandidos.has(recintoSeleccionado)){
-            enfocarRecinto(recintoSeleccionado);
-        }
+        seleccionarSeccionTrabajo(boton.dataset.workspace);
     });
 });
 document.querySelector(".section-visibility").addEventListener("change", event => {
-    if(event.target.matches("[data-plan-layer]"))
+    if(event.target.matches("[data-plan-layer]")){
+        if(event.target.dataset.planLayer === "vertices"){
+            mostrarVertices = event.target.checked;
+            document.getElementById("btnToggleVertices").textContent =
+                mostrarVertices ? "👁 Ocultar vértices" : "👁 Mostrar vértices";
+        }
         dibujar();
+    }
 });
 
 const dialogoSugerencias = document.getElementById("dialogoSugerencias");

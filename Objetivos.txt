@@ -59,7 +59,7 @@ Notas de implementación:
 * El resumen muestra la superficie de cada recinto y la superficie total; la longitud global se identifica como longitud de muros.
 * Las flechas del teclado seleccionan la dirección activa y Enter añade el tramo desde el campo de longitud.
 * Cada recinto admite una altura general y zonas poligonales del techo con altura propia, dibujadas con vértices o puntos marcados dentro del recinto; los escalones se representan con líneas discontinuas.
-* El contorno de un escalón también se puede trazar desde un punto de inicio con la cruceta de direcciones y el campo de distancia; Enter añade cada lado y el cierre se hace al volver al origen o con el botón correspondiente.
+* El contorno de un escalón también se puede trazar desde un punto de inicio con la cruceta de direcciones y el campo de distancia; se marcan los puntos y longitudes, y se rechazan extremos fuera del recinto. Enter añade cada lado y el cierre se hace al volver al origen o con el botón correspondiente.
 * El volumen se obtiene sumando el área de cada zona por su altura. La superficie pintable puede seleccionarse por recinto, techo completo o pared individual; las caras verticales de los escalones se incluyen en el techo.
 * La estimación de pintura usa rendimiento y capas configurables (10 m²/L y 2 capas inicialmente). Las paredes seleccionadas descuentan los huecos de puertas y ventanas que contienen; también se puede seleccionar todo el plano.
 * La tarjeta de cada recinto agrupa superficie, volumen, selección de pintura, altura, escalones y puertas/ventanas asociadas.
@@ -68,8 +68,9 @@ Notas de implementación:
 * Las puertas se dibujan como huecos con hoja y arco de giro, según bisagra, sentido y modelo; las ventanas se representan con jambas y líneas de marco.
 * La cuadrícula se ajusta a la escala del plano e incluye una escala gráfica; las cotas se separan del giro de puerta y se sitúan fuera del recinto siempre que es posible.
 * El zoom se controla con la rueda o los botones; se puede desplazar el plano arrastrándolo, incluso desde el relleno de un recinto, y restablecer la vista con «Ajustar».
-* Al hacer doble clic en un recinto, se centra y amplía su vista, ocultando el resto del plano; «Volver al plano completo» restaura el zoom y desplazamiento anteriores.
-* Los marcadores de instalaciones cercanos se separan visualmente con líneas guía sin alterar sus anclajes guardados.
+* Seleccionar un recinto no cambia el zoom; «Enfocar recinto» o un doble clic lo amplían sin filtrar el resto del plano, y «Volver al plano completo» restaura el zoom y desplazamiento anteriores.
+* Las capas visibles se configuran para todas las secciones; durante la edición de un escalón se muestran sus vértices y zonas.
+* Las etiquetas de paredes e instalaciones tienen líneas y puntos de anclaje; al pasar por una pared en la lista de pintura se resalta su longitud en el plano.
 * En una puerta entre dos recintos, ambos deben compartir los vértices de las jambas y conservar el tramo entre ellas como límite topológico; la hoja abierta y su arco son símbolos, no vértices.
 * Al cerrar sobre un tramo ya existente (por ejemplo, una puerta), se reutiliza ese tramo, se recalculan las áreas y no se añade una línea duplicada.
 * Para detectar recintos, los vértices que caen sobre el interior de un tramo subdividen ese límite en el grafo, aunque el tramo siga siendo una sola medición.
@@ -80,7 +81,7 @@ Notas de implementación:
 * Las tarjetas de recintos son plegables; al seleccionar su superficie en el plano se expande su tarjeta y se pliegan las demás.
 * El detalle técnico no aparece en la vista normal; el botón «Copiar datos del plano» copia un JSON importable con geometría, vértices de inicio y fin, aberturas, alturas, zonas de techo, cálculos y estado de vista.
 * Los JSON exportados incluyen formato y versión; se siguen aceptando los archivos anteriores sin versión. La importación valida y prepara el plano antes de cambiar el estado, y nunca modifica el archivo de origen.
-* La edición de longitud desplaza el extremo final del tramo y los tramos conectados; ofrece una vista previa, conserva la ortogonalidad o rechaza el cambio. Deshacer restaura la geometría anterior.
+* La edición de longitud permite elegir el extremo que se desplaza y previsualizar vértices, tramos y áreas afectados. Admite pequeñas desviaciones de la horizontal o vertical sin corregirlas automáticamente, comprueba los recintos y sus zonas de techo, y conserva la selección de pintura. Deshacer restaura la geometría anterior.
 * Radiadores, tomas de agua, desagües, enchufes, interruptores y elementos personalizados se anclan a un tramo, guardan posición, altura opcional, cantidad y nota, y se agrupan por recinto.
 * El tamaño de cotas, etiquetas, vértices, aberturas y marcadores se ajusta al zoom dentro de límites mínimos y máximos; la edición de dimensiones tiene una sección propia, separada de puertas, ventanas e instalaciones.
 

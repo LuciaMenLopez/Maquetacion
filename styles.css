@@ -269,7 +269,6 @@ body {
 
 .panel[data-workspace="dibujar"] .section-rooms,
 .panel[data-workspace="dibujar"] .paint-summary,
-.panel:not([data-workspace="plano"]) .section-visibility,
 .panel[data-workspace="plano"] .section-draw,
 .panel[data-workspace="plano"] .section-actions,
 .panel[data-workspace="plano"] .section-import,
@@ -300,6 +299,15 @@ body {
 
 .section-visibility .opening-help {
     margin: 10px 0;
+}
+
+.section-visibility > summary {
+    cursor: pointer;
+    list-style: none;
+}
+
+.section-visibility > summary::-webkit-details-marker {
+    display: none;
 }
 
 .panel[data-workspace="pintura"] .room-height-card.room-active {

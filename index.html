@@ -53,15 +53,17 @@
 
 		</div>
 
-        <section class="section-card section-visibility" aria-labelledby="tituloVisibilidad">
+        <details class="section-card section-visibility" aria-labelledby="tituloVisibilidad">
+            <summary>
             <div class="section-title-row">
                 <span class="section-icon" aria-hidden="true">◉</span>
                 <div>
-                    <p class="section-kicker">PLANO COMPLETO</p>
+                    <p class="section-kicker">VISTA</p>
                     <h2 id="tituloVisibilidad">Elementos visibles</h2>
                 </div>
             </div>
-            <p class="opening-help">Elige qué información mostrar en el plano completo.</p>
+            </summary>
+            <p class="opening-help">Elige qué información mostrar en todas las secciones. Al editar un techo se muestran sus vértices y zonas.</p>
             <label class="paint-choice"><input type="checkbox" data-plan-layer="cotas" checked><span><strong>Cotas</strong></span></label>
             <label class="paint-choice"><input type="checkbox" data-plan-layer="instalaciones" checked><span><strong>Instalaciones</strong></span></label>
             <label class="paint-choice"><input type="checkbox" data-plan-layer="paredes" checked><span><strong>Números de paredes</strong></span></label>
@@ -70,7 +72,7 @@
             <label class="paint-choice"><input type="checkbox" data-plan-layer="techos" checked><span><strong>Zonas de techo</strong></span></label>
             <label class="paint-choice"><input type="checkbox" data-plan-layer="vertices" checked><span><strong>Vértices</strong></span></label>
             <p class="opening-help">Al ocultar los símbolos de puertas y ventanas, los huecos siguen visibles.</p>
-        </section>
+        </details>
 		
 		<div class="section-card section-draw">
 			<div class="section-title-row">
@@ -368,7 +370,7 @@
         <div class="canvas-heading">
             <div>
                 <h2>Plano</h2>
-                <p>Zoom con rueda · Arrastra para mover · Abre un recinto para enfocarlo.</p>
+                <p>Zoom con rueda · Arrastra para mover · Selecciona un recinto para enfocarlo si lo necesitas.</p>
             </div>
             <div class="canvas-tools">
                 <div class="zoom-controls" role="group" aria-label="Zoom del plano">
@@ -376,6 +378,7 @@
                     <output id="zoomNivel" aria-live="polite">100%</output>
                     <button type="button" id="btnZoomIn" title="Acercar" aria-label="Acercar">+</button>
                     <button type="button" id="btnZoomFit" class="zoom-fit" title="Ajustar plano">Ajustar</button>
+                    <button type="button" id="btnEnfocarRecinto" class="zoom-fit" hidden>Enfocar recinto</button>
                     <button type="button" id="btnVolverPlanoCompleto" class="zoom-fit"
                         aria-label="Volver a la vista completa" hidden>
                         Volver al plano completo
