@@ -14,6 +14,11 @@
         <h1>Generador de plano interior</h1>
         <p>Dibuja muros, cierra recintos y consulta superficies al instante.</p>
     </div>
+    <button type="button" class="feedback-open" id="abrirSugerencias"
+        aria-label="Enviar una sugerencia o informar de un problema" title="Sugerencias y problemas">
+        <span aria-hidden="true">✉</span>
+        <span class="feedback-open-label">Sugerencias</span>
+    </button>
 </header>
 
 <nav class="workspace-nav" aria-label="Secciones de trabajo">
@@ -406,6 +411,44 @@
     </main>
 
 </div>
+
+<dialog class="feedback-dialog" id="dialogoSugerencias"
+    aria-labelledby="tituloSugerencias" aria-describedby="ayudaSugerencias">
+    <div class="feedback-heading">
+        <h2 id="tituloSugerencias">Sugerencias y problemas</h2>
+        <button type="button" id="cerrarSugerencias" class="feedback-close"
+            aria-label="Cerrar formulario">×</button>
+    </div>
+    <p id="ayudaSugerencias">Cuéntanos qué podemos mejorar o describe el problema encontrado.</p>
+    <form id="formularioSugerencias" action="https://formspree.io/f/mzegdozb" method="post">
+        <fieldset id="camposSugerencias">
+            <label for="tipoSugerencia">Tipo de mensaje</label>
+            <select id="tipoSugerencia" name="tipo">
+                <option>Sugerencia</option>
+                <option>Error o problema</option>
+                <option>Otro</option>
+            </select>
+
+            <label for="mensajeSugerencia">Mensaje</label>
+            <textarea id="mensajeSugerencia" name="message" rows="5"
+                maxlength="5000" required></textarea>
+
+            <label for="emailSugerencia">Tu correo <span>opcional, para responderte</span></label>
+            <input id="emailSugerencia" name="email" type="email" maxlength="254"
+                autocomplete="email">
+
+            <label class="feedback-plan-choice">
+                <input id="incluirPlanoSugerencias" type="checkbox">
+                <span>Incluir el plano actual como texto JSON</span>
+            </label>
+        </fieldset>
+        <p class="feedback-privacy">
+            Evita incluir datos sensibles en el mensaje o en el plano.
+        </p>
+        <p id="estadoSugerencias" class="feedback-status" role="status" aria-live="polite"></p>
+        <button type="submit" class="btn-principal" id="enviarSugerencias">Enviar mensaje</button>
+    </form>
+</dialog>
 
 <script src="app.js"></script>
 

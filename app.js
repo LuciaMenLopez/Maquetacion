@@ -5189,9 +5189,9 @@ function validarDatosPlano(datos){
     };
 }
 
-function exportarJSON(){
+function crearDatosExportacion(){
 
-    const datos = {
+    return {
 
         formato: FORMATO_PLANO,
         version: VERSION_PLANO,
@@ -5205,6 +5205,11 @@ function exportarJSON(){
         elementosPlano
 
     };
+}
+
+function exportarJSON(){
+
+    const datos = crearDatosExportacion();
 
     const blob = new Blob(
 
@@ -5812,8 +5817,96 @@ document.querySelector(".section-visibility").addEventListener("change", event =
         dibujar();
 });
 
+const dialogoSugerencias = document.getElementById("dialogoSugerencias");
+const formularioSugerencias = document.getElementById("formularioSugerencias");
+const camposSugerencias = document.getElementById("camposSugerencias");
+const estadoSugerencias = document.getElementById("estadoSugerencias");
+const enviarSugerencias = document.getElementById("enviarSugerencias");
+
+document.getElementById("abrirSugerencias").addEventListener("click", () => {
+    dialogoSugerencias.showModal();
+    document.getElementById("mensajeSugerencia").focus();
+});
+document.getElementById("cerrarSugerencias").addEventListener("click", () => {
+    dialogoSugerencias.close();
+});
+dialogoSugerencias.addEventListener("keydown", event => {
+    if(event.key === "Escape"){
+        event.preventDefault();
+        event.stopPropagation();
+        dialogoSugerencias.close();
+    }
+});
+formularioSugerencias.addEventListener("input", () => {
+    estadoSugerencias.textContent = "";
+    delete estadoSugerencias.dataset.error;
+});
+formularioSugerencias.addEventListener("submit", async event => {
+    event.preventDefault();
+    if(enviarSugerencias.disabled)
+        return;
+
+    const mensaje = document.getElementById("mensajeSugerencia").value.trim();
+    if(!mensaje){
+        estadoSugerencias.dataset.error = "true";
+        estadoSugerencias.textContent = "Escribe un mensaje antes de enviarlo.";
+        document.getElementById("mensajeSugerencia").focus();
+        return;
+    }
+
+    const datos = new FormData(formularioSugerencias);
+    const incluirPlano = document.getElementById("incluirPlanoSugerencias").checked;
+    datos.set("message", incluirPlano
+        ? `${mensaje}\n\nPlano actual (JSON):\n${JSON.stringify(crearDatosExportacion(), null, 2)}`
+        : mensaje);
+    if(!datos.get("email").trim())
+        datos.delete("email");
+    const controlador = new AbortController();
+    const tiempoLimite = setTimeout(() => controlador.abort(), 20000);
+    document.getElementById("cerrarSugerencias").focus();
+    camposSugerencias.disabled = true;
+    enviarSugerencias.disabled = true;
+    delete estadoSugerencias.dataset.error;
+    estadoSugerencias.textContent = "Enviando mensaje…";
+
+    let respuesta;
+    try {
+        respuesta = await fetch(formularioSugerencias.action, {
+            method: "POST",
+            body: datos,
+            headers: { Accept: "application/json" },
+            credentials: "omit",
+            signal: controlador.signal
+        });
+    } catch(error) {
+        console.error("No se pudo confirmar el envío del mensaje.", error);
+        estadoSugerencias.dataset.error = "true";
+        estadoSugerencias.textContent =
+            "No se ha podido confirmar el envío. Comprueba tu conexión antes de intentarlo de nuevo.";
+        return;
+    } finally {
+        clearTimeout(tiempoLimite);
+        camposSugerencias.disabled = false;
+        enviarSugerencias.disabled = false;
+    }
+
+    if(!respuesta.ok){
+        estadoSugerencias.dataset.error = "true";
+        estadoSugerencias.textContent = respuesta.status === 429
+            ? "Se ha alcanzado el límite de envíos. Inténtalo más tarde."
+            : `No se ha podido enviar el mensaje (error ${respuesta.status}). Inténtalo más tarde.`;
+        return;
+    }
+
+    formularioSugerencias.reset();
+    estadoSugerencias.dataset.error = "false";
+    estadoSugerencias.textContent = "Mensaje enviado. ¡Gracias por ayudarnos a mejorar!";
+});
+
 window.addEventListener("keydown", e => {
 
+    if(dialogoSugerencias.open)
+        return;
     if(seccionTrabajo !== "dibujar" && !zonaTechoEnEdicion)
         return;
     if(
@@ -5865,6 +5958,8 @@ window.addEventListener("keydown", e => {
 
 window.addEventListener("keydown", e => {
 
+    if(dialogoSugerencias.open)
+        return;
     if(e.key === "Escape" && zonaTechoEnEdicion){
         e.preventDefault();
         cancelarZonaTecho();
@@ -5893,6 +5988,8 @@ window.addEventListener(
     "keydown",
     e => {
 
+        if(dialogoSugerencias.open)
+            return;
         if(
             (e.ctrlKey || e.metaKey) &&
             e.key.toLowerCase() === "z"
