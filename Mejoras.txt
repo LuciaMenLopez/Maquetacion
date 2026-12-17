@@ -1,0 +1,11 @@
+Mejoras implementadas
+
+- Las capas de visibilidad se muestran como una pestaña flotante en la parte derecha.
+- Los vértices tienen un tamaño reducido respecto a los elementos principales del plano.
+- La navegación superior usa pestañas para Dibujar, Recintos y elementos, Pintura, Decoración y Plano completo.
+- Al pulsar una instalación representada en el plano se abre su sección y su especificación editable.
+- Se añadió la pestaña Decoración con una galería de elementos predefinidos: mesa de cocina, lavadora, cama matrimonial, silla, bañera, ducha y retrete.
+- Los elementos decorativos usan dimensiones reales en metros, pueden arrastrarse sobre el plano y pueden eliminarse desde el panel.
+- Se pueden crear elementos personalizados indicando nombre, ancho, largo y forma rectangular, redonda u ovalada.
+- Los elementos decorativos participan en deshacer, rehacer, exportación/importación JSON y copia de datos del plano.
+- En la vista Plano completo se oculta el panel izquierdo y el plano ocupa el ancho disponible.

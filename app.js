@@ -48,6 +48,17 @@ let previsualizacionDimension = null;
 let paredResaltada = null;
 let siguienteIdElemento = 1;
 let seccionTrabajo = "dibujar";
+let suppressAberturaClickHasta = 0;
+let preservarAreasImportadas = false;
+let firmaGeometriaPlano = null;
+let elementosDecoracion = [];
+let siguienteIdDecoracion = 1;
+let arrastreDecoracion = null;
+let decoracionSeleccionada = null;
+let elementoPlanoResaltado = null;
+let plantillasDecoracionPersonalizadas = [];
+let decoracionLibrePuntos = [];
+let decoracionLibreDireccion = "R";
 
 const FORMATO_PLANO = "plano-interior";
 const VERSION_PLANO = 2;
@@ -59,13 +70,16 @@ function seleccionarSeccionTrabajo(seccion){
         return;
     }
     seccionTrabajo = seccion;
+    decoracionSeleccionada = null;
     const panel = document.querySelector(".panel");
+    document.querySelector(".container").dataset.workspace = seccion;
     panel.dataset.workspace = seccion;
     document.querySelectorAll(".workspace-tab").forEach(boton => {
         const activa = boton.dataset.workspace === seccion;
         boton.classList.toggle("active", activa);
         boton.setAttribute("aria-pressed", String(activa));
     });
+    configurarCapasPorSeccion(seccion);
     if(seccion === "recintos" || seccion === "pintura")
         document.querySelector('[data-section="rooms"]').open = true;
     if(seccion === "pintura"){
@@ -78,6 +92,24 @@ function seleccionarSeccionTrabajo(seccion){
     }else{
         dibujar();
     }
+}
+
+function configurarCapasPorSeccion(seccion){
+    const presets = {
+        dibujar: ["cotas", "vertices", "superficies", "aberturas"],
+        recintos: ["vertices", "aberturas", "techos", "instalaciones"],
+        pintura: ["paredes", "aberturas", "superficies", "techos"],
+        decoracion: ["aberturas", "techos", "instalaciones"]
+    };
+    if(!presets[seccion])
+        return;
+    const visibles = new Set(presets[seccion]);
+    document.querySelectorAll("[data-plan-layer]").forEach(control => {
+        control.checked = visibles.has(control.dataset.planLayer);
+    });
+    mostrarVertices = document.querySelector('[data-plan-layer="vertices"]').checked;
+    document.querySelector(".section-visibility").open = true;
+    dibujar();
 }
 
 function capaVisible(capa){
@@ -113,7 +145,8 @@ function serializarEstado(){
         verticeActivo,
         coberturaPintura,
         capasPintura,
-        elementosPlano
+        elementosPlano,
+        elementosDecoracion
     });
 }
 
@@ -132,6 +165,15 @@ function restaurarEstado(estado){
     elementosPlano = Array.isArray(estado.elementosPlano)
         ? estado.elementosPlano
         : [];
+    elementosDecoracion = Array.isArray(estado.elementosDecoracion)
+        ? estado.elementosDecoracion
+        : [];
+    siguienteIdDecoracion = elementosDecoracion.reduce(
+        (siguiente, elemento) => Number.isInteger(elemento.id)
+            ? Math.max(siguiente, elemento.id + 1)
+            : siguiente,
+        1
+    );
     siguienteIdElemento = elementosPlano.reduce(
         (siguiente, elemento) =>
             Number.isInteger(elemento.id)
@@ -143,6 +185,8 @@ function restaurarEstado(estado){
     previsualizacionDimension = null;
 
     actualizarIndicadorZoom();
+    cargarPlantillasDecoracion();
+    configurarCapasPorSeccion("dibujar");
     actualizar();
 }
 
@@ -405,7 +449,7 @@ function renderEditorAbertura(segmento, apertura, pendiente){
                                 <option value="fuera" ${apertura.sentido === "fuera" ? "selected" : ""}>Fuera</option>
                             </select>
                         </div>
-                    </div>
+                    </details>
                 `
                 : `
                     <label class="field-label" for="cantidadVentanas">Cantidad de ventanas</label>
@@ -597,7 +641,9 @@ function actualizarElementosPlano(){
                     <label class="installation-type">
                         <input type="radio" name="tipoElementoPlano" value="${tipo}"
                             ${edicion ? (edicion.tipo === tipo ? "checked" : "") : (tipo === "radiador" ? "checked" : "")}>
-                        <span>${etiqueta}</span>
+                        <span style="--installation-color:${colorElementoPlano(tipo)}">
+                            <i class="installation-type-dot" aria-hidden="true"></i>${etiqueta}
+                        </span>
                     </label>
                 `).join("")}
                 </div>
@@ -651,78 +697,12 @@ function actualizarElementosPlano(){
 }
 
 function actualizarListaElementosPlano(){
-
     const lista = document.getElementById("listaElementosPlano");
     const resumen = document.getElementById("resumenInstalaciones");
     const visibles = elementosPlano;
     resumen.textContent =
         `${visibles.length} ${visibles.length === 1 ? "elemento" : "elementos"}`;
-    if(!visibles.length){
-        lista.innerHTML = '<p class="empty-state">Todavía no hay elementos registrados.</p>';
-        return;
-    }
-
-    const grupos = new Map();
-    visibles.forEach(elemento => {
-        const recinto = areas.find(area => area.id === elemento.roomId);
-        const clave = recinto ? recinto.id : elemento.roomId || "";
-        if(!grupos.has(clave)){
-            grupos.set(clave, {
-                titulo: recinto
-                    ? `Recinto ${areas.indexOf(recinto) + 1}`
-                    : "Sin recinto asignado",
-                elementos: []
-            });
-        }
-        grupos.get(clave).elementos.push(elemento);
-    });
-
-    lista.innerHTML = [...grupos.values()].map(grupo => `
-        <section class="installation-group">
-            <h4>${grupo.titulo}</h4>
-            ${grupo.elementos.map(elemento => {
-                const indiceTramo = segmentos.findIndex(segmento =>
-                    (segmento.desde === elemento.desde &&
-                        segmento.hasta === elemento.hasta) ||
-                    (segmento.desde === elemento.hasta &&
-                        segmento.hasta === elemento.desde)
-                );
-                const detalles = [
-                    indiceTramo >= 0
-                        ? `${(elemento.posicion * segmentos[indiceTramo].len).toFixed(2)} m desde V${segmentos[indiceTramo].desde + 1}`
-                        : "",
-                    Number.isFinite(elemento.altura)
-                        ? `${elemento.altura.toFixed(2)} m de altura`
-                        : "",
-                    elemento.cantidad > 1 ? `×${elemento.cantidad}` : "",
-                    escaparHTML(elemento.nota || "")
-                ].filter(Boolean).join(" · ");
-                return `
-                    <article class="installation-item">
-                        <span class="installation-mark"
-                            style="--marker-color:${colorElementoPlano(elemento.tipo)}">
-                            ${abreviaturaElementoPlano(elemento.tipo)}
-                        </span>
-                        <div class="installation-copy">
-                            <strong>${etiquetaElementoPlano(elemento.tipo)}</strong>
-                            <span>Tramo ${indiceTramo >= 0 ? indiceTramo + 1 : "no disponible"}
-                                · ${detalles}</span>
-                        </div>
-                        <div class="installation-item-actions">
-                            <button type="button" data-edit-element="${elemento.id}"
-                                aria-label="Editar ${etiquetaElementoPlano(elemento.tipo)}">
-                                Editar
-                            </button>
-                            <button type="button" data-remove-element="${elemento.id}"
-                                aria-label="Eliminar ${etiquetaElementoPlano(elemento.tipo)}">
-                                ×
-                            </button>
-                        </div>
-                    </article>
-                `;
-            }).join("")}
-        </section>
-    `).join("");
+    lista.innerHTML = "";
 }
 
 function escaparHTML(valor){
@@ -841,6 +821,8 @@ function eliminarElementoPlano(id){
     elementosPlano = elementosPlano.filter(elemento => elemento.id !== id);
     if(elementoPlanoSeleccionado === id)
         elementoPlanoSeleccionado = null;
+    if(elementoPlanoResaltado === id)
+        elementoPlanoResaltado = null;
     actualizar();
 }
 
@@ -857,6 +839,14 @@ function etiquetaTipoPuerta(modelo){
 function actualizarAlturas(){
 
     const contenedor = document.getElementById("listaAlturas");
+    const paredesAbiertas = new Set(
+        [...contenedor.querySelectorAll("[data-paint-wall-notes][open]")]
+            .map(detalle => detalle.dataset.paintWallNotes)
+    );
+    const techoAbierto = new Set(
+        [...contenedor.querySelectorAll("[data-ceiling-paint-notes][open]")]
+            .map(detalle => detalle.dataset.ceilingPaintNotes)
+    );
     paredResaltada = null;
     if(!areas.length){
         contenedor.innerHTML =
@@ -869,22 +859,69 @@ function actualizarAlturas(){
             ? area.height
             : "";
         const paredes = area.paintWalls || [];
-        const paredesHtml = paredes.map((pared, paredIndice) => `
-            <label class="paint-choice wall-paint-choice">
-                <input type="checkbox" data-room-id="${area.id}"
-                    data-paint-wall="${pared.key}"
-                    ${pared.selected ? "checked" : ""}>
-                <span>
-                    <strong>Pared ${paredIndice + 1} (P${paredIndice + 1}) · ${pared.length.toFixed(2)} m</strong>
-                    <small>${pared.openings.length
-                        ? `${pared.openings.length} ${pared.openings.length === 1 ? "abertura" : "aberturas"}`
-                        : "Sin aberturas"}
-                        · ${Number.isFinite(pared.surface)
-                            ? `${pared.surface.toFixed(2)} m²`
-                            : "añade altura"}</small>
-                </span>
-            </label>
-        `).join("");
+        const paredesHtml = paredes.map((pared, paredIndice) => {
+            const detalles = normalizarDetallesPintura(area.paintDetails)[pared.key] || {
+                color: "",
+                tienda: "",
+                fecha: "",
+                notas: ""
+            };
+            return `
+                <div class="wall-paint-card" data-paint-wall-card="${escaparHTML(pared.key)}">
+                    <label class="paint-choice wall-paint-choice" data-paint-wall-row="${escaparHTML(pared.key)}">
+                        <input type="checkbox" data-room-id="${area.id}"
+                            data-paint-wall="${escaparHTML(pared.key)}"
+                            ${pared.selected ? "checked" : ""}>
+                        <span>
+                            <strong>Pared ${paredIndice + 1} (P${paredIndice + 1}) · ${pared.length.toFixed(2)} m</strong>
+                            <small>${Number.isFinite(pared.surface)
+                                ? `${pared.surface.toFixed(2)} m²`
+                                : "añade altura"}</small>
+                        </span>
+                    </label>
+                    <details class="wall-paint-notes"
+                        data-paint-wall-notes="${escaparHTML(pared.key)}"
+                        ${paredesAbiertas.has(pared.key) ? "open" : ""}>
+                        <summary>
+                            <span>Notas y datos de pintura</span>
+                            <span class="wall-paint-summary-chevron" aria-hidden="true">⌄</span>
+                        </summary>
+                        <div class="wall-paint-meta" data-room-id="${area.id}" data-paint-wall-meta="${escaparHTML(pared.key)}">
+                        <label class="wall-paint-color-field">Color
+                            <span class="wall-paint-color-row">
+                                <input type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}"
+                                    placeholder="#FFFFFF" value="${escaparHTML(detalles.color)}"
+                                    data-wall-field="color"
+                                    aria-label="Código de color HEX">
+                                <input type="color" value="${detalles.color || "#ffffff"}"
+                                    data-wall-field="color-picker"
+                                    aria-label="Paleta de color">
+                                <span class="wall-paint-swatch"
+                                    data-wall-swatch
+                                    style="--wall-color:${detalles.color || "#ffffff"}"
+                                    aria-label="Vista previa del color"></span>
+                            </span>
+                        </label>
+                        <label>Tienda
+                            <input type="text" maxlength="160" value="${escaparHTML(detalles.tienda)}"
+                                data-wall-field="tienda" placeholder="Ej.: Leroy Merlin">
+                        </label>
+                        <label>Fecha
+                            <input type="date" value="${escaparHTML(detalles.fecha)}"
+                                data-wall-field="fecha">
+                        </label>
+                        <label class="wall-paint-notes-field">Notas
+                            <textarea rows="2" maxlength="500" data-wall-field="notas"
+                                placeholder="Marca, acabado, lote…">${escaparHTML(detalles.notas)}</textarea>
+                        </label>
+                        <button type="button" class="btn-secundario wall-paint-save"
+                            data-save-wall-paint="${escaparHTML(pared.key)}"
+                            data-room-id="${area.id}">Guardar datos de pared</button>
+                        </div>
+                    </details>
+                </div>
+            `;
+        }).join("");
         const elementos = [...new Set(
             paredes.flatMap(pared => pared.openings)
         )];
@@ -911,8 +948,48 @@ function actualizarAlturas(){
                 `;
             }).join("")
             : '<p class="room-empty-note">Sin puertas ni ventanas en este recinto.</p>';
+        const instalacionesRecinto = elementosPlano.filter(elemento =>
+            elemento.roomId === area.id
+        );
+        const instalacionesHtml = instalacionesRecinto.length
+            ? instalacionesRecinto.map(elemento => {
+                const indiceTramo = segmentos.findIndex(segmento =>
+                    (segmento.desde === elemento.desde &&
+                        segmento.hasta === elemento.hasta) ||
+                    (segmento.desde === elemento.hasta &&
+                        segmento.hasta === elemento.desde)
+                );
+                const tramo = indiceTramo >= 0 ? segmentos[indiceTramo] : null;
+                const distancia = tramo
+                    ? (tramo.len * elemento.posicion).toFixed(2)
+                    : "—";
+                return `
+                    <button type="button"
+                        class="room-opening-button room-installation-button"
+                        data-plan-element-id="${elemento.id}"
+                        style="--installation-color:${colorElementoPlano(elemento.tipo)}">
+                        <span class="installation-mark" style="--marker-color:${colorElementoPlano(elemento.tipo)}">
+                            ${abreviaturaElementoPlano(elemento.tipo)}
+                        </span>
+                        <span><strong>${etiquetaElementoPlano(elemento.tipo)}</strong>
+                            <small>Tramo ${indiceTramo >= 0 ? indiceTramo + 1 : "—"} ·
+                                ${distancia} m desde el inicio ·
+                                ${Number.isFinite(elemento.altura) ? `${elemento.altura.toFixed(2)} m de altura` : "Sin altura"} ·
+                                ${elemento.cantidad} unidad(es)</small>
+                            ${elemento.nota ? `<small>Nota: ${escaparHTML(elemento.nota)}</small>` : ""}
+                        </span>
+                    </button>
+                `;
+            }).join("")
+            : '<p class="room-empty-note">Sin instalaciones en este recinto.</p>';
         const todasParedesSeleccionadas = paredes.length > 0 &&
             paredes.every(pared => pared.selected);
+        const detallesTecho = normalizarDetallesPintura(area.paintDetails).techo || {
+            color: "",
+            tienda: "",
+            fecha: "",
+            notas: ""
+        };
         const zonas = area.ceilingSteps.map((zona, zonaIndice) => `
             <div class="ceiling-zone-row">
                 <span>Zona ${zonaIndice + 1}: ${zona.height.toFixed(2)} m ·
@@ -931,47 +1008,17 @@ function actualizarAlturas(){
                 <summary class="room-height-heading">
                     <span class="room-heading-copy">
                     <strong>Recinto ${indice + 1}</strong>
-                        <small>Volumen: ${formatearMedida(area.volume, "m³", area.height, area.errorZona)}
-                            · Pintura: ${formatearMedida(area.paintArea, "m²", area.height, area.errorZona)}</small>
                     </span>
                     <span class="room-area-badge">${area.area.toFixed(2)} m²</span>
                     <span class="room-chevron" aria-hidden="true">⌄</span>
                 </summary>
                 <div class="room-height-content">
-                <div class="room-calculation">
-                    <span>Volumen: <strong>${formatearMedida(area.volume, "m³", area.height, area.errorZona)}</strong></span>
-                    <span>Pintura seleccionada: <strong>${formatearMedida(area.paintArea, "m²", area.height, area.errorZona)}</strong></span>
-                </div>
-                <section class="room-group room-paint-group">
-                    <div class="room-paint-heading">
-                        <h3>Superficies para pintar</h3>
-                        <button type="button" class="text-button room-select-all-paint"
-                            data-room-id="${area.id}">
-                            Todo el recinto
-                        </button>
-                    </div>
-                    <label class="paint-choice">
-                        <input type="checkbox" data-room-id="${area.id}"
-                            data-paint-ceiling
-                            ${area.paintSelection.ceiling ? "checked" : ""}>
-                        <span><strong>Techo completo</strong>
-                            <small>${Number.isFinite(area.ceilingSurface)
-                                ? `${area.ceilingSurface.toFixed(2)} m²`
-                                : "revisa altura y escalones"}</small>
-                        </span>
-                    </label>
-                    <div class="room-wall-heading">
-                        <strong>Paredes</strong>
-                        <button type="button" class="text-button room-select-walls"
-                            data-room-id="${area.id}">
-                            ${todasParedesSeleccionadas ? "Quitar todas" : "Seleccionar todas"}
-                        </button>
-                    </div>
-                    <p class="room-empty-note">Abre el recinto o pulsa una de sus opciones para ver sus números P en el plano.</p>
-                    ${paredesHtml || '<p class="room-empty-note">No se han detectado paredes.</p>'}
-                </section>
                 <section class="room-group">
                     <h3>Altura y techo</h3>
+                    <div class="room-calculation">
+                        <span>Volumen: <strong>${formatearMedida(area.volume, "m³", area.height, area.errorZona)}</strong></span>
+                        <span>Pintura seleccionada: <strong>${formatearMedida(area.paintArea, "m²", area.height, area.errorZona)}</strong></span>
+                    </div>
                     <label class="field-label" for="altura-${area.id}">
                         Altura general <span>metros</span>
                     </label>
@@ -1025,6 +1072,82 @@ function actualizarAlturas(){
                     <h3>Puertas y ventanas</h3>
                     <div class="room-openings">${elementosHtml}</div>
                 </section>
+                <section class="room-group room-installations-group">
+                    <h3>Instalaciones</h3>
+                    <div class="room-openings">${instalacionesHtml}</div>
+                </section>
+                ${seccionTrabajo === "pintura" ? `
+                <section class="room-group room-paint-group">
+                    <div class="room-paint-heading">
+                        <h3>Superficies para pintar</h3>
+                        <button type="button" class="text-button room-select-all-paint"
+                            data-room-id="${area.id}">
+                            Todo el recinto
+                        </button>
+                    </div>
+                    <div class="wall-paint-card ceiling-paint-card"
+                        data-ceiling-paint-card="${area.id}">
+                        <label class="paint-choice wall-paint-choice">
+                            <input type="checkbox" data-room-id="${area.id}"
+                                data-paint-ceiling
+                                ${area.paintSelection.ceiling ? "checked" : ""}>
+                            <span><strong>Techo completo · ${Number.isFinite(area.ceilingSurface)
+                                ? `${area.ceilingSurface.toFixed(2)} m²`
+                                : "revisa altura y escalones"}</strong></span>
+                        </label>
+                        <details class="wall-paint-notes"
+                            data-ceiling-paint-notes="${area.id}"
+                            ${techoAbierto.has(area.id) ? "open" : ""}>
+                            <summary>
+                                <span>Notas y datos de pintura</span>
+                                <span class="wall-paint-summary-chevron" aria-hidden="true">⌄</span>
+                            </summary>
+                        <div class="wall-paint-meta ceiling-paint-meta"
+                            data-room-id="${area.id}" data-ceiling-paint-meta="techo">
+                            <label class="wall-paint-color-field">Color
+                                <span class="wall-paint-color-row">
+                                    <input type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}"
+                                        placeholder="#FFFFFF" value="${escaparHTML(detallesTecho.color)}"
+                                        data-wall-field="color"
+                                        aria-label="Código de color HEX">
+                                    <input type="color" value="${detallesTecho.color || "#ffffff"}"
+                                        data-wall-field="color-picker"
+                                        aria-label="Paleta de color">
+                                    <span class="wall-paint-swatch"
+                                        data-wall-swatch
+                                        style="--wall-color:${detallesTecho.color || "#ffffff"}"
+                                        aria-label="Vista previa del color"></span>
+                                </span>
+                            </label>
+                            <label>Tienda
+                                <input type="text" maxlength="160" value="${escaparHTML(detallesTecho.tienda)}"
+                                    data-wall-field="tienda" placeholder="Ej.: Leroy Merlin">
+                            </label>
+                            <label>Fecha
+                                <input type="date" value="${escaparHTML(detallesTecho.fecha)}"
+                                    data-wall-field="fecha">
+                            </label>
+                            <label class="wall-paint-notes-field">Notas
+                                <textarea rows="2" maxlength="500" data-wall-field="notas"
+                                    placeholder="Marca, acabado, lote…">${escaparHTML(detallesTecho.notas)}</textarea>
+                            </label>
+                            <button type="button" class="btn-secundario wall-paint-save"
+                                data-save-ceiling-paint="${area.id}"
+                                data-room-id="${area.id}">Guardar datos del techo</button>
+                        </div>
+                        </details>
+                    </div>
+                    <div class="room-wall-heading">
+                        <strong>Paredes</strong>
+                        <button type="button" class="text-button room-select-walls"
+                            data-room-id="${area.id}">
+                            ${todasParedesSeleccionadas ? "Quitar todas" : "Seleccionar todas"}
+                        </button>
+                    </div>
+                    <p class="room-empty-note">Abre el recinto o pulsa una de sus opciones para ver sus números P en el plano.</p>
+                    ${paredesHtml || '<p class="room-empty-note">No se han detectado paredes.</p>'}
+                </section>
+                ` : ""}
                 </div>
             </details>
         `;
@@ -1043,6 +1166,16 @@ function actualizarAlturas(){
                     dibujar();
                 }
             }
+        });
+    });
+    contenedor.querySelectorAll(".wall-paint-card").forEach(card => {
+        card.addEventListener("toggle", () => {
+        });
+        card.querySelector("[data-paint-wall]")?.addEventListener("click", event => {
+            event.stopPropagation();
+        });
+        card.querySelector("[data-paint-ceiling]")?.addEventListener("click", event => {
+            event.stopPropagation();
         });
     });
 }
@@ -1165,6 +1298,7 @@ function actualizar(){
     actualizarEstado();
 
     actualizarControlesZonaTecho();
+    actualizarListaDecoracion();
     dibujar();
 }
 
@@ -1853,6 +1987,371 @@ function obtenerTramosRecinto(recinto){
     return resultado;
 }
 
+function leerCookie(nombre){
+    const entrada = document.cookie
+        .split("; ")
+        .find(fila => fila.startsWith(`${nombre}=`));
+    return entrada ? decodeURIComponent(entrada.slice(nombre.length + 1)) : null;
+}
+
+function cargarPlantillasDecoracion(){
+    try{
+        const guardadas = JSON.parse(
+            leerCookie("decoracion_personalizada") || "[]"
+        );
+        plantillasDecoracionPersonalizadas = Array.isArray(guardadas)
+            ? guardadas.filter(elemento =>
+                elemento &&
+                typeof elemento.nombre === "string" &&
+                Number.isFinite(Number(elemento.ancho)) &&
+                Number.isFinite(Number(elemento.alto)) &&
+                ["rectangular", "redondo", "ovalado", "triangular", "trapezoidal", "pentagonal", "libre"]
+                    .includes(elemento.forma)
+            ).map(elemento => ({
+                nombre: elemento.nombre,
+                ancho: Number(elemento.ancho),
+                alto: Number(elemento.alto),
+                forma: elemento.forma,
+                color: /^#[0-9a-f]{6}$/i.test(elemento.color)
+                    ? elemento.color
+                    : "#475569",
+                puntos: elemento.forma === "libre" &&
+                    Array.isArray(elemento.puntos)
+                    ? elemento.puntos.filter(punto =>
+                        punto && Number.isFinite(Number(punto.x)) &&
+                        Number.isFinite(Number(punto.y))
+                    ).map(punto => ({
+                        x: Number(punto.x),
+                        y: Number(punto.y)
+                    }))
+                    : null
+            }))
+            : [];
+    }catch(error){
+        plantillasDecoracionPersonalizadas = [];
+    }
+    renderizarPlantillasDecoracion();
+}
+
+function guardarPlantillasDecoracion(){
+    const valor = encodeURIComponent(JSON.stringify(
+        plantillasDecoracionPersonalizadas
+    ));
+    document.cookie =
+        `decoracion_personalizada=${valor}; max-age=31536000; path=/; samesite=lax`;
+}
+
+function renderizarPlantillasDecoracion(){
+    const contenedor = document.getElementById("galeriaDecoracionPredefinida");
+    if(!contenedor)
+        return;
+    contenedor.querySelectorAll("[data-custom-decoration='true']").forEach(boton =>
+        boton.remove()
+    );
+    plantillasDecoracionPersonalizadas.forEach((plantilla, indice) => {
+        const boton = document.createElement("button");
+        boton.type = "button";
+        boton.dataset.customDecoration = "true";
+        boton.dataset.name = plantilla.nombre;
+        boton.dataset.width = String(plantilla.ancho);
+        boton.dataset.height = String(plantilla.alto);
+        boton.dataset.shape = plantilla.forma;
+        boton.dataset.color = plantilla.color;
+        boton.innerHTML =
+            `<span class="decoration-preview ${plantilla.forma}" ` +
+            `style="--element-color:${plantilla.color}"></span>` +
+            `<strong>${plantilla.nombre}</strong>` +
+            `<small>${plantilla.ancho.toFixed(2)} × ${plantilla.alto.toFixed(2)} m</small>`;
+        boton.addEventListener("click", () => {
+            crearElementoDecoracion(
+                plantilla.nombre,
+                plantilla.ancho,
+                plantilla.alto,
+                plantilla.forma,
+                plantilla.color,
+                plantilla.puntos
+            );
+        });
+        contenedor.appendChild(boton);
+    });
+}
+
+function crearElementoDecoracion(nombre, ancho, alto, forma, color = "#2563eb", puntos = null){
+    const anchoValido = Number(ancho);
+    const altoValido = Number(alto);
+    if(!nombre.trim() || !Number.isFinite(anchoValido) || !Number.isFinite(altoValido) ||
+        anchoValido <= 0 || altoValido <= 0)
+        return;
+
+    guardarEstado();
+    let centroX = 0.5 + ((elementosDecoracion.length % 4) * 0.35);
+    let centroY = 0.5 + ((elementosDecoracion.length % 3) * 0.35);
+    if(transformacionPlano){
+        centroX = transformacionPlano.minX +
+            (450 - 80 - transformacionPlano.desplazamientoX) /
+            transformacionPlano.escala;
+        centroY = transformacionPlano.minY +
+            (620 + transformacionPlano.desplazamientoY - 350) /
+            transformacionPlano.escala;
+    }
+    elementosDecoracion.push({
+        id: siguienteIdDecoracion++,
+        nombre: nombre.trim(),
+        ancho: anchoValido,
+        alto: altoValido,
+        forma,
+        color,
+        rotacion: 0,
+        puntos: Array.isArray(puntos) ? puntos.map(punto => ({ ...punto })) : null,
+        potencia: "",
+        fechaCompra: "",
+        tienda: "",
+        tara: "",
+        notas: "",
+        x: centroX - anchoValido / 2,
+        y: centroY - altoValido / 2
+    });
+    actualizarListaDecoracion();
+    dibujar();
+}
+
+function enfocarElementoDecoracionEnMenu(id){
+    if(seccionTrabajo !== "decoracion")
+        return;
+    actualizarListaDecoracion();
+    const detalles = [...document.querySelectorAll("#listaElementosDecoracion .decoration-notes")]
+        .find(elemento => {
+            const campo = elemento.querySelector("[data-decoration-id]");
+            return campo && Number(campo.dataset.decorationId) === id;
+        });
+    if(!detalles)
+        return;
+    detalles.open = true;
+    const tarjeta = detalles.closest(".decoration-item");
+    tarjeta && tarjeta.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+    if(tarjeta){
+        tarjeta.classList.add("decoration-item-selected");
+        setTimeout(() => tarjeta.classList.remove("decoration-item-selected"), 1400);
+    }
+    const primerCampo = detalles.querySelector("input, textarea");
+    primerCampo && primerCampo.focus({
+        preventScroll: true
+    });
+}
+
+function actualizarListaDecoracion(){
+    const contenedor = document.getElementById("listaElementosDecoracion");
+    if(!contenedor)
+        return;
+    contenedor.innerHTML = elementosDecoracion.length
+        ? elementosDecoracion.map(elemento => `
+            <div class="decoration-item">
+                <div class="decoration-item-heading">
+                    <span><strong>${elemento.nombre}</strong><br><small>${elemento.ancho.toFixed(2)} × ${elemento.alto.toFixed(2)} m · ${elemento.forma}</small></span>
+                    <button type="button" class="decoration-remove-button" data-remove-decoration="${elemento.id}" aria-label="Eliminar ${escaparHTML(elemento.nombre)}">Eliminar</button>
+                </div>
+                <details class="decoration-notes" ${decoracionSeleccionada === elemento.id ? "open" : ""}>
+                    <summary>Notas y características</summary>
+                    <div class="decoration-notes-fields">
+                        <label class="decoration-color-field">Color
+                            <span class="decoration-color-row">
+                                <input type="text" maxlength="7" pattern="#[0-9A-Fa-f]{6}" value="${escaparHTML(elemento.color || "#2563eb")}" data-decoration-field="color" data-decoration-id="${elemento.id}" aria-label="Código de color HEX">
+                                <input type="color" value="${/^#[0-9a-f]{6}$/i.test(elemento.color) ? elemento.color : "#2563eb"}" data-decoration-color-picker="${elemento.id}" aria-label="Paleta de color">
+                                <span class="decoration-color-swatch" data-decoration-swatch="${elemento.id}" style="--decoration-color:${/^#[0-9a-f]{6}$/i.test(elemento.color) ? elemento.color : "#2563eb"}"></span>
+                            </span>
+                        </label>
+                        <label>Potencia
+                            <input type="text" maxlength="40" value="${escaparHTML(elemento.potencia || "")}" data-decoration-field="potencia" data-decoration-id="${elemento.id}" placeholder="Ej.: 800 W">
+                        </label>
+                        <label>Fecha de compra
+                            <input type="date" value="${escaparHTML(elemento.fechaCompra || "")}" data-decoration-field="fechaCompra" data-decoration-id="${elemento.id}">
+                        </label>
+                        <label>Proveedor / tienda
+                            <input type="text" maxlength="160" value="${escaparHTML(elemento.tienda || "")}" data-decoration-field="tienda" data-decoration-id="${elemento.id}" placeholder="Ej.: tienda local">
+                        </label>
+                        <label>Tara / peso
+                            <input type="text" maxlength="40" value="${escaparHTML(elemento.tara || "")}" data-decoration-field="tara" data-decoration-id="${elemento.id}" placeholder="Ej.: 35 kg">
+                        </label>
+                        <label class="decoration-notes-full">Notas
+                            <textarea rows="3" maxlength="500" data-decoration-field="notas" data-decoration-id="${elemento.id}" placeholder="Marca, modelo, consumo, garantía…">${escaparHTML(elemento.notas || "")}</textarea>
+                        </label>
+                        <button type="button" class="btn-secundario decoration-save-notes" data-save-decoration="${elemento.id}">Guardar características</button>
+                    </div>
+                </details>
+            </div>
+        `).join("")
+        : "<p class=\"opening-help\">No hay elementos decorativos en el plano.</p>";
+}
+
+function dibujarElementosDecoracion(){
+    if(!transformacionPlano)
+        return;
+    elementosDecoracion.forEach(elemento => {
+        const esquina = {
+            x: (elemento.x - transformacionPlano.minX) *
+                transformacionPlano.escala + 80 +
+                transformacionPlano.desplazamientoX,
+            y: 620 - (elemento.y - transformacionPlano.minY) *
+                transformacionPlano.escala +
+                transformacionPlano.desplazamientoY
+        };
+        const opuesta = {
+            x: (elemento.x + elemento.ancho - transformacionPlano.minX) *
+                transformacionPlano.escala + 80 +
+                transformacionPlano.desplazamientoX,
+            y: 620 - (elemento.y + elemento.alto - transformacionPlano.minY) *
+                transformacionPlano.escala +
+                transformacionPlano.desplazamientoY
+        };
+        const anchoSvg = Math.abs(opuesta.x - esquina.x);
+        const altoSvg = Math.abs(esquina.y - opuesta.y);
+        let figura;
+        if(elemento.forma === "libre" && Array.isArray(elemento.puntos) &&
+            elemento.puntos.length >= 3){
+            figura = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+            const puntosSvg = elemento.puntos.map(punto =>
+                `${esquina.x + punto.x * anchoSvg},${opuesta.y + punto.y * altoSvg}`
+            ).join(" ");
+            figura.setAttribute("points", puntosSvg);
+        }else if(elemento.forma === "ovalado" || elemento.forma === "redondo"){
+            figura = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+            figura.setAttribute("cx", String(esquina.x + anchoSvg / 2));
+            figura.setAttribute("cy", String((esquina.y + opuesta.y) / 2));
+            figura.setAttribute("rx", String(anchoSvg / 2));
+            figura.setAttribute("ry", String(altoSvg / 2));
+        }else if(["triangular", "trapezoidal", "pentagonal", "libre"].includes(elemento.forma)){
+            figura = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+            const x1 = esquina.x;
+            const x2 = opuesta.x;
+            const y1 = opuesta.y;
+            const y2 = esquina.y;
+            let puntos;
+            if(elemento.forma === "triangular"){
+                puntos = `${(x1 + x2) / 2},${y1} ${x2},${y2} ${x1},${y2}`;
+            }else if(elemento.forma === "trapezoidal"){
+                puntos = `${x1 + anchoSvg * 0.18},${y1} ${x2 - anchoSvg * 0.18},${y1} ${x2},${y2} ${x1},${y2}`;
+            }else if(elemento.forma === "pentagonal"){
+                puntos = `${x1 + anchoSvg * 0.25},${y1} ${x2 - anchoSvg * 0.25},${y1} ${x2},${y1 + altoSvg * 0.45} ${x2 - anchoSvg * 0.22},${y2} ${x1 + anchoSvg * 0.22},${y2} ${x1},${y1 + altoSvg * 0.45}`;
+            }else{
+                puntos = `${x1 + anchoSvg * 0.12},${y1} ${x2 - anchoSvg * 0.08},${y1 + altoSvg * 0.18} ${x2},${y2 - altoSvg * 0.18} ${x2 - anchoSvg * 0.25},${y2} ${x1},${y2 - altoSvg * 0.12}`;
+            }
+            figura.setAttribute("points", puntos);
+        }else{
+            figura = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            figura.setAttribute("x", String(esquina.x));
+            figura.setAttribute("y", String(opuesta.y));
+            figura.setAttribute("width", String(anchoSvg));
+            figura.setAttribute("height", String(altoSvg));
+            figura.setAttribute("rx", "5");
+        }
+        const color = /^#[0-9a-f]{6}$/i.test(elemento.color)
+            ? elemento.color
+            : "#2563eb";
+        figura.setAttribute("fill", `${color}38`);
+        figura.setAttribute("stroke", color);
+        figura.setAttribute("stroke-width",
+            decoracionSeleccionada === elemento.id ? "4" : "2");
+        const centroRotacionX = esquina.x + anchoSvg / 2;
+        const centroRotacionY = (esquina.y + opuesta.y) / 2;
+        figura.setAttribute(
+            "transform",
+            `rotate(${Number.isFinite(elemento.rotacion) ? elemento.rotacion : 0} ${centroRotacionX} ${centroRotacionY})`
+        );
+        figura.setAttribute("data-decoration-id", String(elemento.id));
+        figura.style.cursor = seccionTrabajo === "decoracion" ? "move" : "default";
+        figura.addEventListener("pointerdown", event => {
+            if(seccionTrabajo !== "decoracion")
+                return;
+            event.stopPropagation();
+            decoracionSeleccionada = elemento.id;
+            dibujar();
+            enfocarElementoDecoracionEnMenu(elemento.id);
+            const punto = puntoSvgDesdeEvento(event);
+            const mundo = {
+                x: transformacionPlano.minX +
+                    (punto.x - 80 - transformacionPlano.desplazamientoX) /
+                        transformacionPlano.escala,
+                y: transformacionPlano.minY +
+                    (620 + transformacionPlano.desplazamientoY - punto.y) /
+                        transformacionPlano.escala
+            };
+            arrastreDecoracion = {
+                id: elemento.id,
+                offsetX: mundo.x - elemento.x,
+                offsetY: mundo.y - elemento.y,
+                historico: false,
+                pointerId: event.pointerId
+            };
+            if(svg.setPointerCapture)
+                svg.setPointerCapture(event.pointerId);
+        });
+        svg.appendChild(figura);
+
+        if(seccionTrabajo === "decoracion" && decoracionSeleccionada === elemento.id){
+            const centroX = esquina.x + anchoSvg / 2;
+            const centroSuperiorY = Math.min(esquina.y, opuesta.y) - 24;
+            [
+                { delta: -15, simbolo: "↶", x: centroX - 24 },
+                { delta: 15, simbolo: "↷", x: centroX + 24 }
+            ].forEach(control => {
+                const grupo = document.createElementNS(
+                    "http://www.w3.org/2000/svg",
+                    "g"
+                );
+                grupo.setAttribute("data-decoration-rotation", String(elemento.id));
+                grupo.setAttribute("data-decoration-rotation-delta", String(control.delta));
+                grupo.style.cursor = "pointer";
+                const fondo = document.createElementNS(
+                    "http://www.w3.org/2000/svg",
+                    "circle"
+                );
+                fondo.setAttribute("cx", String(control.x));
+                fondo.setAttribute("cy", String(centroSuperiorY));
+                fondo.setAttribute("r", "16");
+                fondo.setAttribute("fill", "#fff");
+                fondo.setAttribute("stroke", color);
+                fondo.setAttribute("stroke-width", "2");
+                const texto = document.createElementNS(
+                    "http://www.w3.org/2000/svg",
+                    "text"
+                );
+                texto.setAttribute("x", String(control.x));
+                texto.setAttribute("y", String(centroSuperiorY + 5));
+                texto.setAttribute("text-anchor", "middle");
+                texto.setAttribute("font-size", "18");
+                texto.setAttribute("font-weight", "800");
+                texto.setAttribute("fill", color);
+                texto.setAttribute("pointer-events", "none");
+                texto.textContent = control.simbolo;
+                grupo.appendChild(fondo);
+                grupo.appendChild(texto);
+                grupo.addEventListener("click", event => {
+                    event.stopPropagation();
+                    guardarEstado();
+                    elemento.rotacion =
+                        ((Number(elemento.rotacion) || 0) + control.delta) % 360;
+                    dibujar();
+                });
+                svg.appendChild(grupo);
+            });
+        }
+
+        const etiqueta = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        etiqueta.setAttribute("x", String(esquina.x + anchoSvg / 2));
+        etiqueta.setAttribute("y", String((esquina.y + opuesta.y) / 2 + 4));
+        etiqueta.setAttribute("text-anchor", "middle");
+        etiqueta.setAttribute("font-size", "11");
+        etiqueta.setAttribute("font-weight", "700");
+        etiqueta.setAttribute("fill", "#1e3a8a");
+        etiqueta.setAttribute("pointer-events", "none");
+        etiqueta.textContent = elemento.nombre;
+        svg.appendChild(etiqueta);
+    });
+}
+
 function dibujar(){
 
     document.getElementById("btnEnfocarRecinto").hidden =
@@ -2428,17 +2927,32 @@ function dibujar(){
         objetivo.style.cursor = "pointer";
         objetivo.addEventListener("click", event => {
             event.stopPropagation();
-            seleccionarSegmento(indice);
+            if(Date.now() < suppressAberturaClickHasta)
+                return;
+            setTimeout(() => {
+                if(Date.now() < suppressAberturaClickHasta)
+                    return;
+                seleccionarSegmento(indice, false);
+            }, 180);
+        });
+        objetivo.addEventListener("dblclick", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            suppressAberturaClickHasta = Date.now() + 600;
+            editarAberturaDesdePlano(indice);
         });
         svg.appendChild(objetivo);
     });
 
     const centrosMarcadores = [];
     if(capaVisible("instalaciones")) elementosPlano.forEach(elemento => {
-        const segmento = segmentos.find(tramo =>
+        const indiceTramoPlanoDeElemento = segmentos.findIndex(tramo =>
             (tramo.desde === elemento.desde && tramo.hasta === elemento.hasta) ||
             (tramo.desde === elemento.hasta && tramo.hasta === elemento.desde)
         );
+        if(indiceTramoPlanoDeElemento < 0)
+            return;
+        const segmento = segmentos[indiceTramoPlanoDeElemento];
         if(!segmento)
             return;
         const inicio = vertices[segmento.desde];
@@ -2530,9 +3044,26 @@ function dibujar(){
         circulo.setAttribute("r", 9 * escalaVisual);
         circulo.setAttribute("fill", colorElementoPlano(elemento.tipo));
         circulo.setAttribute("stroke", "#fff");
-        circulo.setAttribute("stroke-width", 2 * escalaVisual);
-        circulo.setAttribute("pointer-events", "none");
+        circulo.setAttribute(
+            "stroke-width",
+            elementoPlanoResaltado === elemento.id
+                ? 7 * escalaVisual
+                : 2 * escalaVisual
+        );
+        circulo.setAttribute("pointer-events", "all");
         circulo.setAttribute("data-plan-installation", String(elemento.id));
+        circulo.style.cursor = "pointer";
+        circulo.addEventListener("click", event => {
+            event.stopPropagation();
+            elementoPlanoResaltado = elemento.id;
+            dibujar();
+        });
+        circulo.addEventListener("dblclick", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            seleccionarSeccionTrabajo("recintos");
+            editarElementoPlano(elemento.id);
+        });
         svg.appendChild(circulo);
 
         const etiqueta = document.createElementNS(
@@ -2606,6 +3137,8 @@ function dibujar(){
         });
     }
 
+    dibujarElementosDecoracion();
+
     if(seccionTrabajo === "recintos" && !zonaTechoEnEdicion &&
         Number.isInteger(segmentoSeleccionado) && segmentos[segmentoSeleccionado]){
         const segmento = segmentos[segmentoSeleccionado];
@@ -2656,7 +3189,7 @@ function dibujar(){
 
 			circulo.setAttribute(
 				"r",
-				(v.id === verticeActivo ? 9 : 7) * escalaVisual
+				(v.id === verticeActivo ? 5.5 : 4) * escalaVisual
 			);
 	
 			circulo.setAttribute(
@@ -3179,6 +3712,31 @@ function normalizarSeleccionPintura(seleccion){
     };
 }
 
+function normalizarDetallesPintura(detalles){
+    if(!detalles || typeof detalles !== "object" || Array.isArray(detalles))
+        return {};
+    const normalizados = {};
+    Object.entries(detalles).forEach(([key, detalle]) => {
+        if(!detalle || typeof detalle !== "object")
+            return;
+        normalizados[key] = {
+            color: /^#[0-9a-f]{6}$/i.test(detalle.color)
+                ? detalle.color.toUpperCase()
+                : "",
+            tienda: typeof detalle.tienda === "string"
+                ? detalle.tienda.slice(0, 160)
+                : "",
+            fecha: typeof detalle.fecha === "string"
+                ? detalle.fecha.slice(0, 10)
+                : "",
+            notas: typeof detalle.notas === "string"
+                ? detalle.notas.slice(0, 500)
+                : ""
+        };
+    });
+    return normalizados;
+}
+
 function aristasContinuasMismaPared(primera, segunda){
 
     const dx1 = primera.b.x - primera.a.x;
@@ -3261,8 +3819,69 @@ function obtenerParedesRecinto(recinto){
     });
 }
 
-function recalcularAreas(){
+function normalizarRecintosInstalaciones(){
 
+    if(!elementosPlano.length || !areas.length)
+        return;
+
+    elementosPlano.forEach(elemento => {
+        const indiceTramo = segmentos.findIndex(segmento =>
+            (segmento.desde === elemento.desde &&
+                segmento.hasta === elemento.hasta) ||
+            (segmento.desde === elemento.hasta &&
+                segmento.hasta === elemento.desde)
+        );
+        if(indiceTramo < 0)
+            return;
+
+        const candidatos = areas.filter(recinto =>
+            obtenerTramosRecinto(recinto).some(tramo =>
+                tramo.indice === indiceTramo
+            )
+        );
+        if(!candidatos.length)
+            return;
+
+        const idsAnteriores = String(elemento.roomId || "")
+            .split("-")
+            .filter(valor => /^-?\d+$/.test(valor))
+            .map(Number);
+        const anteriores = new Set(idsAnteriores);
+
+        candidatos.sort((a, b) => {
+            const coincidenciaA = a.vertices.filter(id => anteriores.has(id)).length;
+            const coincidenciaB = b.vertices.filter(id => anteriores.has(id)).length;
+            if(coincidenciaA !== coincidenciaB)
+                return coincidenciaB - coincidenciaA;
+            return 0;
+        });
+
+        elemento.roomId = candidatos[0].id;
+    });
+}
+
+function recalcularAreas(){
+    const firmaActual = JSON.stringify({
+        vertices: vertices.map(vertice => [vertice.x, vertice.y]),
+        segmentos: segmentos.map(segmento => [segmento.desde, segmento.hasta])
+    });
+    if(preservarAreasImportadas){
+        preservarAreasImportadas = false;
+        firmaGeometriaPlano = firmaActual;
+        normalizarRecintosInstalaciones();
+        areas.forEach(area => {
+            area.paintSelection = normalizarSeleccionPintura(area.paintSelection);
+            area.paintDetails = normalizarDetallesPintura(area.paintDetails);
+            area.paintWalls = obtenerParedesRecinto(area).map(pared => ({
+                ...pared,
+                selected: area.paintSelection.walls[pared.key] !== false
+            }));
+        });
+        return;
+    }
+    if(firmaGeometriaPlano === firmaActual)
+        return;
+    firmaGeometriaPlano = firmaActual;
     const caras =
         encontrarCarasInteriores();
 
@@ -3318,11 +3937,15 @@ function recalcularAreas(){
 
             paintSelection: normalizarSeleccionPintura(
                 anterior && anterior.paintSelection
+            ),
+            paintDetails: normalizarDetallesPintura(
+                anterior && anterior.paintDetails
             )
 
         });
 
     });
+    normalizarRecintosInstalaciones();
 
 }
 
@@ -3483,6 +4106,9 @@ function calcularDatosRecintos(){
         recinto.errorZona = false;
         recinto.paintSelection = normalizarSeleccionPintura(
             recinto.paintSelection
+        );
+        recinto.paintDetails = normalizarDetallesPintura(
+            recinto.paintDetails
         );
 
         const puntos = puntosDelRecinto(recinto);
@@ -4039,27 +4665,83 @@ function volverVistaCompleta(){
     dibujar();
 }
 
-function seleccionarSegmento(indice){
-
+function editarAberturaDesdePlano(indice){
     if(!Number.isInteger(indice) || !segmentos[indice])
         return;
-
-    if(segmentoSeleccionado === indice){
-        limpiarSeleccionSegmento();
-        return;
-    }
-
-    segmentoSeleccionado = indice;
     if(seccionTrabajo !== "recintos")
         seleccionarSeccionTrabajo("recintos");
+    segmentoSeleccionado = indice;
     elementoPlanoSeleccionado = null;
     previsualizacionDimension = null;
     tipoAberturaBorrador = segmentos[indice].apertura
         ? segmentos[indice].apertura.tipo
         : null;
+    actualizar();
     document.querySelector('[data-section="rooms"]').open = true;
     document.getElementById("detalleAberturas").open = true;
-    document.getElementById("detalleDimensiones").open = true;
+    setTimeout(() => {
+        const detalle = document.getElementById("detalleAberturas");
+        detalle && detalle.scrollIntoView({
+            behavior: "smooth",
+            block: "center"
+        });
+        const enfocarCampo = () => {
+            const campo = document.getElementById("tipoAbertura") ||
+                document.querySelector("#editorAbertura input, #editorAbertura select");
+            campo && campo.focus({
+                preventScroll: true
+            });
+        };
+        enfocarCampo();
+        setTimeout(enfocarCampo, 120);
+    }, 40);
+}
+
+function seleccionarSegmento(indice, abrirEdicion = true){
+
+    if(!Number.isInteger(indice) || !segmentos[indice])
+        return;
+
+    if(segmentoSeleccionado === indice){
+        if(!abrirEdicion){
+            limpiarSeleccionSegmento();
+        }else{
+            tipoAberturaBorrador = segmentos[indice].apertura
+                ? segmentos[indice].apertura.tipo
+                : null;
+            document.querySelector('[data-section="rooms"]').open = true;
+            if(seccionTrabajo === "recintos"){
+                document.getElementById("detalleAberturas").open = true;
+                setTimeout(() => {
+                    const campo = document.getElementById("tipoAbertura");
+                    campo && campo.focus({ preventScroll: true });
+                }, 0);
+            }
+            actualizar();
+        }
+        return;
+    }
+
+    segmentoSeleccionado = indice;
+    elementoPlanoSeleccionado = null;
+    previsualizacionDimension = null;
+    tipoAberturaBorrador = segmentos[indice].apertura
+        ? segmentos[indice].apertura.tipo
+        : null;
+    if(abrirEdicion){
+        document.querySelector('[data-section="rooms"]').open = true;
+        if(seccionTrabajo === "dibujar"){
+            document.getElementById("detalleDimensiones").open = true;
+            const campo = document.getElementById("longitudTramoSeleccionado");
+            setTimeout(() => campo && campo.focus(), 0);
+        }else if(seccionTrabajo === "recintos"){
+            document.getElementById("detalleAberturas").open = true;
+            setTimeout(() => {
+                const campo = document.getElementById("tipoAbertura");
+                campo && campo.focus();
+            }, 0);
+        }
+    }
     actualizar();
 }
 
@@ -4284,6 +4966,11 @@ function calcularCambioDimension(indice, longitud, extremoMovido = "hasta"){
             id: area.id,
             area: area.area,
             paintSelection: area.paintSelection
+                ? JSON.parse(JSON.stringify(area.paintSelection))
+                : null,
+            paintDetails: area.paintDetails
+                ? JSON.parse(JSON.stringify(area.paintDetails))
+                : {}
         }));
     }finally{
         vertices = verticesAnteriores;
@@ -5011,10 +5698,16 @@ function importarJSON(
                 vertices = plano.vertices;
                 segmentos = plano.segmentos;
                 areas = plano.areas;
+                preservarAreasImportadas = true;
                 verticeActivo = plano.verticeActivo;
                 coberturaPintura = plano.coberturaPintura;
                 capasPintura = plano.capasPintura;
                 elementosPlano = plano.elementosPlano;
+                elementosDecoracion = plano.elementosDecoracion || [];
+                siguienteIdDecoracion = elementosDecoracion.reduce(
+                    (siguiente, elemento) => Math.max(siguiente, elemento.id + 1),
+                    1
+                );
                 siguienteIdElemento = elementosPlano.reduce(
                     (siguiente, elemento) => Math.max(siguiente, elemento.id + 1),
                     1
@@ -5027,6 +5720,7 @@ function importarJSON(
                 tipoAberturaBorrador = null;
                 recintoSeleccionado = null;
                 recintosExpandidos.clear();
+                configurarCapasPorSeccion("dibujar");
                 actualizar();
                 alert("Plano importado. El archivo original no se ha modificado.");
             }catch(error){
@@ -5207,7 +5901,10 @@ function validarDatosPlano(datos){
                     y: punto.y
                 }))
             })),
-            paintSelection: area.paintSelection || null
+            paintSelection: area.paintSelection || null,
+            paintDetails: area.paintDetails
+                ? normalizarDetallesPintura(area.paintDetails)
+                : {}
         };
     });
 
@@ -5283,6 +5980,69 @@ function validarDatosPlano(datos){
         };
     });
 
+    const origenDecoracion = datos.elementosDecoracion === undefined
+        ? []
+        : datos.elementosDecoracion;
+    if(!Array.isArray(origenDecoracion)){
+        throw new Error("La lista de elementos de decoración no es válida.");
+    }
+    const idsDecoracion = new Set();
+    const decoracionNueva = origenDecoracion.map(elemento => {
+        if(!elemento ||
+            !Number.isInteger(elemento.id) ||
+            elemento.id < 1 ||
+            idsDecoracion.has(elemento.id) ||
+            typeof elemento.nombre !== "string" ||
+            !elemento.nombre.trim() ||
+            !Number.isFinite(elemento.ancho) ||
+            elemento.ancho <= 0 ||
+            !Number.isFinite(elemento.alto) ||
+            elemento.alto <= 0 ||
+            !Number.isFinite(elemento.x) ||
+            !Number.isFinite(elemento.y) ||
+            !["rectangular", "redondo", "ovalado", "triangular", "trapezoidal", "pentagonal", "libre"].includes(elemento.forma)){
+            throw new Error("Hay un elemento de decoración con datos no válidos.");
+        }
+        idsDecoracion.add(elemento.id);
+        return {
+            id: elemento.id,
+            nombre: elemento.nombre.trim(),
+            ancho: elemento.ancho,
+            alto: elemento.alto,
+            forma: elemento.forma,
+            color: /^#[0-9a-f]{6}$/i.test(elemento.color)
+                ? elemento.color
+                : "#2563eb",
+            rotacion: Number.isFinite(elemento.rotacion)
+                ? elemento.rotacion
+                : 0,
+            puntos: Array.isArray(elemento.puntos)
+                ? elemento.puntos.filter(punto =>
+                    punto &&
+                    Number.isFinite(punto.x) &&
+                    Number.isFinite(punto.y)
+                ).map(punto => ({ x: punto.x, y: punto.y }))
+                : null,
+            potencia: typeof elemento.potencia === "string"
+                ? elemento.potencia.slice(0, 40)
+                : "",
+            fechaCompra: typeof elemento.fechaCompra === "string"
+                ? elemento.fechaCompra.slice(0, 10)
+                : "",
+            tienda: typeof elemento.tienda === "string"
+                ? elemento.tienda.slice(0, 160)
+                : "",
+            tara: typeof elemento.tara === "string"
+                ? elemento.tara.slice(0, 40)
+                : "",
+            notas: typeof elemento.notas === "string"
+                ? elemento.notas.slice(0, 500)
+                : "",
+            x: elemento.x,
+            y: elemento.y
+        };
+    });
+
     return {
         vertices: verticesNuevos,
         segmentos: segmentosNuevos,
@@ -5290,7 +6050,8 @@ function validarDatosPlano(datos){
         verticeActivo,
         coberturaPintura: cobertura,
         capasPintura: capas,
-        elementosPlano: elementosNuevos
+        elementosPlano: elementosNuevos,
+        elementosDecoracion: decoracionNueva
     };
 }
 
@@ -5307,7 +6068,8 @@ function crearDatosExportacion(){
         verticeActivo,
         coberturaPintura,
         capasPintura,
-        elementosPlano
+        elementosPlano,
+        elementosDecoracion
 
     };
 }
@@ -5370,6 +6132,7 @@ function crearDatosParaCompartir(){
         coberturaPintura,
         capasPintura,
         elementosPlano,
+        elementosDecoracion,
         diagnostico: {
             formato: FORMATO_PLANO,
             version: VERSION_PLANO,
@@ -5453,63 +6216,6 @@ function crearDatosParaCompartir(){
     return datos;
 }
 
-function copiarTextoFallback(texto){
-
-    let campo;
-    try{
-        campo = document.createElement("textarea");
-        campo.value = texto;
-        campo.setAttribute("readonly", "");
-        campo.style.position = "fixed";
-        campo.style.opacity = "0";
-        document.body.appendChild(campo);
-        campo.select();
-        return document.execCommand("copy");
-    }catch(error){
-        console.error("No se pudieron copiar los datos con el método alternativo.", error);
-        return false;
-    }finally{
-        if(campo)
-            campo.remove();
-    }
-}
-
-async function copiarDatosPlano(){
-
-    const estado = document.getElementById("estadoCopiarPlano");
-    const texto = JSON.stringify(crearDatosParaCompartir(), null, 2);
-
-    if(
-        navigator.clipboard &&
-        typeof navigator.clipboard.writeText === "function"
-    ){
-        try{
-            await navigator.clipboard.writeText(texto);
-            estado.textContent =
-                "Datos copiados. Ya puedes pegarlos para compartir el plano.";
-            return;
-        }catch(error){
-            if(copiarTextoFallback(texto)){
-                estado.textContent =
-                    "Datos copiados. Ya puedes pegarlos para compartir el plano.";
-                return;
-            }
-
-            console.error("No se pudieron copiar los datos del plano.", error);
-            estado.textContent =
-                "No se pudo copiar. Usa «Exportar JSON» y adjunta el archivo.";
-            return;
-        }
-    }
-
-    if(copiarTextoFallback(texto)){
-        estado.textContent =
-            "Datos copiados. Ya puedes pegarlos para compartir el plano.";
-    }else{
-        estado.textContent =
-            "No se pudo copiar. Usa «Exportar JSON» y adjunta el archivo.";
-    }
-}
 
 function exportarPNG(){
     alert("Exportar PNG pendiente");
@@ -5557,11 +6263,6 @@ function toggleVertices(){
         !mostrarVertices;
     document.querySelector('[data-plan-layer="vertices"]').checked = mostrarVertices;
 
-    document.getElementById("btnToggleVertices").textContent =
-        mostrarVertices
-            ? "👁 Ocultar vértices"
-            : "👁 Mostrar vértices";
-
     actualizar();
 
 }
@@ -5599,12 +6300,18 @@ svg.addEventListener("wheel", event => {
 }, { passive: false });
 
 svg.addEventListener("pointerdown", event => {
+    if(decoracionSeleccionada !== null &&
+        !event.target.closest("[data-decoration-id], [data-decoration-rotation]")){
+        decoracionSeleccionada = null;
+        actualizarListaDecoracion();
+        dibujar();
+    }
     if(
         event.pointerType !== "mouse" ||
         event.button !== 0 ||
         zonaTechoEnEdicion ||
         !transformacionPlano ||
-        event.target.closest("circle, [data-segment-index]")
+        event.target.closest("circle, [data-segment-index], [data-decoration-id], [data-decoration-rotation]")
     ){
         return;
     }
@@ -5621,6 +6328,31 @@ svg.addEventListener("pointerdown", event => {
 });
 
 svg.addEventListener("pointermove", event => {
+    if(arrastreDecoracion && event.pointerId === arrastreDecoracion.pointerId &&
+        transformacionPlano){
+        const punto = puntoSvgDesdeEvento(event);
+        const mundo = {
+            x: transformacionPlano.minX +
+                (punto.x - 80 - transformacionPlano.desplazamientoX) /
+                    transformacionPlano.escala,
+            y: transformacionPlano.minY +
+                (620 + transformacionPlano.desplazamientoY - punto.y) /
+                    transformacionPlano.escala
+        };
+        const elemento = elementosDecoracion.find(item =>
+            item.id === arrastreDecoracion.id
+        );
+        if(elemento){
+            if(!arrastreDecoracion.historico){
+                guardarEstado();
+                arrastreDecoracion.historico = true;
+            }
+            elemento.x = mundo.x - arrastreDecoracion.offsetX;
+            elemento.y = mundo.y - arrastreDecoracion.offsetY;
+            dibujar();
+        }
+        return;
+    }
     if(!arrastrePlano || event.pointerId !== arrastrePlano.pointerId)
         return;
 
@@ -5640,6 +6372,18 @@ svg.addEventListener("pointermove", event => {
     desplazamientoPlano.y = arrastrePlano.panY + dy;
     dibujar();
 });
+
+function terminarArrastreDecoracion(event){
+    if(!arrastreDecoracion || event.pointerId !== arrastreDecoracion.pointerId)
+        return;
+    arrastreDecoracion = null;
+    if(svg.hasPointerCapture(event.pointerId))
+        svg.releasePointerCapture(event.pointerId);
+    actualizarListaDecoracion();
+}
+
+svg.addEventListener("pointerup", terminarArrastreDecoracion);
+svg.addEventListener("pointercancel", terminarArrastreDecoracion);
 
 function terminarArrastrePlano(event){
 
@@ -5794,8 +6538,11 @@ document
 
 document.getElementById("listaAlturas").addEventListener("change", gestionarCambioAlturas);
 function resaltarParedDesdeOpcion(opcion){
-
-    const campo = opcion && opcion.querySelector("[data-paint-wall]");
+    const campo = opcion
+        ? opcion.matches("[data-paint-wall]")
+            ? opcion
+            : opcion.querySelector("[data-paint-wall]")
+        : null;
     const siguiente = campo
         ? { roomId: campo.dataset.roomId, key: campo.dataset.paintWall }
         : null;
@@ -5807,22 +6554,218 @@ function resaltarParedDesdeOpcion(opcion){
 }
 
 document.getElementById("listaAlturas").addEventListener("mouseover", event => {
-    const opcion = event.target.closest(".wall-paint-choice");
+    const opcion = event.target.closest(".wall-paint-choice, [data-paint-wall-row]");
     if(opcion && !opcion.contains(event.relatedTarget))
         resaltarParedDesdeOpcion(opcion);
 });
 document.getElementById("listaAlturas").addEventListener("mouseout", event => {
-    const opcion = event.target.closest(".wall-paint-choice");
+    const opcion = event.target.closest(".wall-paint-choice, [data-paint-wall-row]");
     if(opcion && !opcion.contains(event.relatedTarget))
         resaltarParedDesdeOpcion(null);
 });
 document.getElementById("listaAlturas").addEventListener("focusin", event => {
-    resaltarParedDesdeOpcion(event.target.closest(".wall-paint-choice"));
+    resaltarParedDesdeOpcion(event.target.closest(".wall-paint-choice, [data-paint-wall-row]"));
 });
 document.getElementById("listaAlturas").addEventListener("focusout", event => {
-    if(event.target.closest(".wall-paint-choice") &&
-        !event.target.closest(".wall-paint-choice").contains(event.relatedTarget))
+    if(event.target.closest(".wall-paint-choice, [data-paint-wall-row]") &&
+        !event.target.closest(".wall-paint-choice, [data-paint-wall-row]").contains(event.relatedTarget))
         resaltarParedDesdeOpcion(null);
+});
+document.getElementById("listaAlturas").addEventListener("input", event => {
+    const meta = event.target.closest(".wall-paint-meta");
+    if(!meta)
+        return;
+    if(event.target.dataset.wallField === "color" &&
+        /^#[0-9a-f]{6}$/i.test(event.target.value.trim())){
+        const valor = event.target.value.trim().toUpperCase();
+        const picker = meta.querySelector('[data-wall-field="color-picker"]');
+        const swatch = meta.querySelector("[data-wall-swatch]");
+        if(picker)
+            picker.value = valor;
+        if(swatch)
+            swatch.style.setProperty("--wall-color", valor);
+    }
+    if(event.target.dataset.wallField === "color-picker"){
+        const hex = meta.querySelector('[data-wall-field="color"]');
+        const swatch = meta.querySelector("[data-wall-swatch]");
+        if(hex)
+            hex.value = event.target.value.toUpperCase();
+        if(swatch)
+            swatch.style.setProperty("--wall-color", event.target.value.toUpperCase());
+    }
+});
+document.getElementById("listaAlturas").addEventListener("change", event => {
+    const techoMeta = event.target.closest(".ceiling-paint-meta");
+    if(techoMeta){
+        const roomId = techoMeta.dataset.roomId;
+        const area = areas.find(recinto => recinto.id === roomId);
+        if(!area)
+            return;
+        if(event.target.dataset.wallField === "color"){
+            if(!/^#[0-9a-f]{6}$/i.test(event.target.value.trim())){
+                alert("Introduce un color HEX válido, por ejemplo #FFFFFF.");
+                actualizarAlturas();
+                return;
+            }
+            const swatch = techoMeta.querySelector("[data-wall-swatch]");
+            if(swatch)
+                swatch.style.setProperty("--wall-color", event.target.value.trim().toUpperCase());
+        }
+        if(event.target.dataset.wallField === "color-picker"){
+            const hex = techoMeta.querySelector('[data-wall-field="color"]');
+            const swatch = techoMeta.querySelector("[data-wall-swatch]");
+            if(hex)
+                hex.value = event.target.value.toUpperCase();
+            if(swatch)
+                swatch.style.setProperty("--wall-color", event.target.value.toUpperCase());
+        }
+        guardarEstado();
+        area.paintDetails = normalizarDetallesPintura(area.paintDetails);
+        const actual = area.paintDetails.techo || {
+            color: "",
+            tienda: "",
+            fecha: "",
+            notas: ""
+        };
+        const hex = techoMeta.querySelector('[data-wall-field="color"]');
+        const tienda = techoMeta.querySelector('[data-wall-field="tienda"]');
+        const fecha = techoMeta.querySelector('[data-wall-field="fecha"]');
+        const notas = techoMeta.querySelector('[data-wall-field="notas"]');
+        actual.color = hex ? hex.value.trim().toUpperCase() : "";
+        actual.tienda = tienda ? tienda.value.trim() : "";
+        actual.fecha = fecha ? fecha.value : "";
+        actual.notas = notas ? notas.value.trim() : "";
+        area.paintDetails.techo = actual;
+        dibujar();
+        return;
+    }
+    const meta = event.target.closest(".wall-paint-meta");
+    if(!meta)
+        return;
+
+    const roomId = meta.dataset.roomId;
+    const wallKey = meta.dataset.paintWallMeta;
+    const area = areas.find(recinto => recinto.id === roomId);
+    if(!area)
+        return;
+
+    if(event.target.dataset.wallField === "color"){
+        const valor = event.target.value.trim();
+        if(!/^#[0-9a-f]{6}$/i.test(valor)){
+            alert("Introduce un color HEX válido, por ejemplo #FFFFFF.");
+            actualizarAlturas();
+            return;
+        }
+        const picker = meta.querySelector('[data-wall-field="color-picker"]');
+        const swatch = meta.querySelector("[data-wall-swatch]");
+        if(picker)
+            picker.value = valor;
+        if(swatch)
+            swatch.style.setProperty("--wall-color", valor.toUpperCase());
+    }
+    if(event.target.dataset.wallField === "color-picker"){
+        const hex = meta.querySelector('[data-wall-field="color"]');
+        const swatch = meta.querySelector("[data-wall-swatch]");
+        if(hex)
+            hex.value = event.target.value.toUpperCase();
+        if(swatch)
+            swatch.style.setProperty("--wall-color", event.target.value.toUpperCase());
+    }
+
+    guardarEstado();
+    area.paintDetails = normalizarDetallesPintura(area.paintDetails);
+    const actual = area.paintDetails[wallKey] || {
+        color: "",
+        tienda: "",
+        fecha: "",
+        notas: ""
+    };
+    const hex = meta.querySelector('[data-wall-field="color"]');
+    const tienda = meta.querySelector('[data-wall-field="tienda"]');
+    const fecha = meta.querySelector('[data-wall-field="fecha"]');
+    const notas = meta.querySelector('[data-wall-field="notas"]');
+    actual.color = hex ? hex.value.trim().toUpperCase() : "";
+    actual.tienda = tienda ? tienda.value.trim() : "";
+    actual.fecha = fecha ? fecha.value : "";
+    actual.notas = notas ? notas.value.trim() : "";
+    area.paintDetails[wallKey] = normalizarDetallesPintura({
+        [wallKey]: actual
+    })[wallKey];
+    dibujar();
+});
+document.getElementById("listaAlturas").addEventListener("click", event => {
+    const botonPared = event.target.closest("[data-save-wall-paint]");
+    if(botonPared){
+        event.preventDefault();
+        event.stopPropagation();
+        const roomId = botonPared.dataset.roomId;
+        const wallKey = botonPared.dataset.saveWallPaint;
+        const area = areas.find(recinto => recinto.id === roomId);
+        const meta = botonPared.closest(".wall-paint-meta");
+        if(!area || !meta)
+            return;
+        guardarEstado();
+        area.paintDetails = normalizarDetallesPintura(area.paintDetails);
+        const actual = area.paintDetails[wallKey] || {
+            color: "",
+            tienda: "",
+            fecha: "",
+            notas: ""
+        };
+        const hex = meta.querySelector('[data-wall-field="color"]');
+        const tienda = meta.querySelector('[data-wall-field="tienda"]');
+        const fecha = meta.querySelector('[data-wall-field="fecha"]');
+        const notas = meta.querySelector('[data-wall-field="notas"]');
+        actual.color = hex ? hex.value.trim().toUpperCase() : "";
+        actual.tienda = tienda ? tienda.value.trim() : "";
+        actual.fecha = fecha ? fecha.value : "";
+        actual.notas = notas ? notas.value.trim() : "";
+        area.paintDetails[wallKey] = actual;
+        dibujar();
+        return;
+    }
+    const botonTecho = event.target.closest("[data-save-ceiling-paint]");
+    if(botonTecho){
+        event.preventDefault();
+        event.stopPropagation();
+        const roomId = botonTecho.dataset.roomId;
+        const area = areas.find(recinto => recinto.id === roomId);
+        const meta = botonTecho.closest(".ceiling-paint-meta");
+        if(!area || !meta)
+            return;
+        guardarEstado();
+        area.paintDetails = normalizarDetallesPintura(area.paintDetails);
+        const actual = area.paintDetails.techo || {
+            color: "",
+            tienda: "",
+            fecha: "",
+            notas: ""
+        };
+        const hex = meta.querySelector('[data-wall-field="color"]');
+        const tienda = meta.querySelector('[data-wall-field="tienda"]');
+        const fecha = meta.querySelector('[data-wall-field="fecha"]');
+        const notas = meta.querySelector('[data-wall-field="notas"]');
+        actual.color = hex ? hex.value.trim().toUpperCase() : "";
+        actual.tienda = tienda ? tienda.value.trim() : "";
+        actual.fecha = fecha ? fecha.value : "";
+        actual.notas = notas ? notas.value.trim() : "";
+        area.paintDetails.techo = actual;
+        dibujar();
+    }
+});
+document.getElementById("listaAlturas").addEventListener("dblclick", event => {
+    const abertura = event.target.closest(".room-opening-button");
+    if(abertura){
+        if(Date.now() < suppressAberturaClickHasta)
+            return;
+        event.preventDefault();
+        event.stopPropagation();
+        suppressAberturaClickHasta = Date.now() + 600;
+        if(abertura.dataset.segmentIndex !== undefined)
+            editarAberturaDesdePlano(Number(abertura.dataset.segmentIndex));
+        if(abertura.dataset.planElementId !== undefined)
+            editarElementoPlano(Number(abertura.dataset.planElementId));
+    }
 });
 document.getElementById("listaAlturas").addEventListener("click", event => {
     const tarjeta = event.target.closest(".room-height-card");
@@ -5874,7 +6817,19 @@ document.getElementById("listaAlturas").addEventListener("click", event => {
 
     const abertura = event.target.closest(".room-opening-button");
     if(abertura){
-        seleccionarSegmento(Number(abertura.dataset.segmentIndex));
+        if(Date.now() < suppressAberturaClickHasta)
+            return;
+        const dataset = { ...abertura.dataset };
+        setTimeout(() => {
+            if(Date.now() < suppressAberturaClickHasta)
+                return;
+            if(dataset.segmentIndex !== undefined)
+                seleccionarSegmento(Number(dataset.segmentIndex), false);
+            if(dataset.planElementId !== undefined){
+                elementoPlanoResaltado = Number(dataset.planElementId);
+                dibujar();
+            }
+        }, 180);
     }
 });
 document.getElementById("segmentoSeleccionado").addEventListener(
@@ -5970,12 +6925,256 @@ document.querySelectorAll(".workspace-tab").forEach(boton => {
         seleccionarSeccionTrabajo(boton.dataset.workspace);
     });
 });
+document.querySelectorAll("[data-decoration-template]").forEach(boton => {
+    boton.addEventListener("click", () => {
+        crearElementoDecoracion(
+            boton.dataset.name,
+            Number(boton.dataset.width),
+            Number(boton.dataset.height),
+            boton.dataset.shape,
+            boton.dataset.color
+        );
+    });
+});
+const dialogoDecoracion = document.getElementById("dialogoDecoracion");
+document.getElementById("abrirDecoracionPersonalizada").addEventListener("click", () => {
+    dialogoDecoracion.showModal();
+    document.getElementById("decoracionNombre").focus();
+});
+document.getElementById("cerrarDecoracion").addEventListener("click", () => {
+    dialogoDecoracion.close();
+});
+function renderizarEditorLibre(){
+    const svgLibre = document.getElementById("decoracionLibrePlano");
+    svgLibre.innerHTML =
+        '<rect x="0" y="0" width="300" height="220" fill="#f8fafc" stroke="#dbe4f0"/>';
+    if(decoracionLibrePuntos.length){
+        const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        poly.setAttribute(
+            "points",
+            decoracionLibrePuntos.map(punto => `${punto.x},${punto.y}`).join(" ")
+        );
+        poly.setAttribute("fill", "none");
+        poly.setAttribute("stroke", "#2563eb");
+        poly.setAttribute("stroke-width", "3");
+        svgLibre.appendChild(poly);
+        decoracionLibrePuntos.forEach((punto, indice) => {
+            const circulo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            circulo.setAttribute("cx", String(punto.x));
+            circulo.setAttribute("cy", String(punto.y));
+            circulo.setAttribute("r", indice === decoracionLibrePuntos.length - 1 ? "6" : "4");
+            circulo.setAttribute("fill", indice === 0 ? "#16a34a" : "#2563eb");
+            svgLibre.appendChild(circulo);
+        });
+    }
+}
+
+function anadirTrazoLibre(){
+    const longitud = Number(document.getElementById("decoracionLibreLongitud").value);
+    if(!Number.isFinite(longitud) || longitud <= 0)
+        return;
+    if(!decoracionLibrePuntos.length)
+        decoracionLibrePuntos.push({ x: 150, y: 170 });
+    const actual = decoracionLibrePuntos[decoracionLibrePuntos.length - 1];
+    const delta = longitud * 30;
+    const siguiente = { ...actual };
+    if(decoracionLibreDireccion === "R") siguiente.x += delta;
+    if(decoracionLibreDireccion === "L") siguiente.x -= delta;
+    if(decoracionLibreDireccion === "U") siguiente.y -= delta;
+    if(decoracionLibreDireccion === "D") siguiente.y += delta;
+    siguiente.x = Math.max(10, Math.min(290, siguiente.x));
+    siguiente.y = Math.max(10, Math.min(210, siguiente.y));
+    decoracionLibrePuntos.push(siguiente);
+    renderizarEditorLibre();
+}
+
+document.getElementById("decoracionForma").addEventListener("change", event => {
+    const libre = event.target.value === "libre";
+    document.getElementById("decoracionLibreEditor").hidden = !libre;
+    document.getElementById("decoracionAncho").closest(".decoration-fields")
+        .hidden = libre;
+    if(libre){
+        decoracionLibrePuntos = [{ x: 150, y: 170 }];
+        renderizarEditorLibre();
+    }
+});
+document.querySelectorAll("[data-decoration-direction]").forEach(boton => {
+    boton.addEventListener("click", () => {
+        decoracionLibreDireccion = boton.dataset.decorationDirection;
+        document.querySelectorAll("[data-decoration-direction]").forEach(opcion => {
+            const activa = opcion === boton;
+            opcion.classList.toggle("active", activa);
+            opcion.setAttribute("aria-pressed", String(activa));
+        });
+    });
+});
+document.getElementById("decoracionLibreAnadir").addEventListener("click", anadirTrazoLibre);
+document.getElementById("decoracionLibreLongitud").addEventListener("keydown", event => {
+    if(event.key === "Enter"){
+        event.preventDefault();
+        anadirTrazoLibre();
+    }
+});
+dialogoDecoracion.addEventListener("keydown", event => {
+    if(document.getElementById("decoracionForma").value !== "libre")
+        return;
+    const direcciones = { ArrowRight: "R", ArrowUp: "U", ArrowLeft: "L", ArrowDown: "D" };
+    if(direcciones[event.key]){
+        event.preventDefault();
+        const direccion = direcciones[event.key];
+        const boton = document.querySelector(`[data-decoration-direction="${direccion}"]`);
+        if(boton)
+            boton.click();
+    }
+});
+document.getElementById("formDecoracionPersonalizada").addEventListener("submit", event => {
+    event.preventDefault();
+    const nombre = document.getElementById("decoracionNombre").value.trim();
+    const ancho = Number(document.getElementById("decoracionAncho").value);
+    const alto = Number(document.getElementById("decoracionLargo").value);
+    const forma = document.getElementById("decoracionForma").value;
+    const color = document.getElementById("decoracionColor").value;
+    if(!nombre || !Number.isFinite(ancho) || !Number.isFinite(alto) ||
+        ancho <= 0 || alto <= 0)
+        return;
+    plantillasDecoracionPersonalizadas.push({
+        nombre,
+        ancho: forma === "libre"
+            ? 1
+            : ancho,
+        alto: forma === "libre"
+            ? 1
+            : alto,
+        forma,
+        color,
+        puntos: forma === "libre"
+            ? decoracionLibrePuntos.map(punto => ({ ...punto }))
+            : null
+    });
+    let puntosLibre = null;
+    let anchoLibre = ancho;
+    let altoLibre = alto;
+    if(forma === "libre"){
+        if(decoracionLibrePuntos.length < 3)
+            return;
+        const xs = decoracionLibrePuntos.map(punto => punto.x);
+        const ys = decoracionLibrePuntos.map(punto => punto.y);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const minY = Math.min(...ys);
+        const maxY = Math.max(...ys);
+        const anchoPx = Math.max(maxX - minX, 1);
+        const altoPx = Math.max(maxY - minY, 1);
+        puntosLibre = decoracionLibrePuntos.map(punto => ({
+            x: (punto.x - minX) / anchoPx,
+            y: (punto.y - minY) / altoPx
+        }));
+        anchoLibre = anchoPx / 30;
+        altoLibre = altoPx / 30;
+    }
+    plantillasDecoracionPersonalizadas[
+        plantillasDecoracionPersonalizadas.length - 1
+    ].puntos = puntosLibre;
+    if(forma === "libre"){
+        const plantilla = plantillasDecoracionPersonalizadas[
+            plantillasDecoracionPersonalizadas.length - 1
+        ];
+        plantilla.ancho = anchoLibre;
+        plantilla.alto = altoLibre;
+    }
+    guardarPlantillasDecoracion();
+    renderizarPlantillasDecoracion();
+    crearElementoDecoracion(
+        nombre,
+        anchoLibre,
+        altoLibre,
+        forma,
+        color,
+        puntosLibre
+    );
+    event.currentTarget.reset();
+    decoracionLibrePuntos = [];
+    document.getElementById("decoracionLibreEditor").hidden = true;
+    document.querySelector(".decoration-fields").hidden = false;
+    dialogoDecoracion.close();
+});
+document.getElementById("listaElementosDecoracion").addEventListener("input", event => {
+    const idTexto = event.target.dataset.decorationId ||
+        event.target.dataset.decorationColorPicker;
+    if(!idTexto)
+        return;
+    const id = Number(idTexto);
+    const swatch = document.querySelector(`[data-decoration-swatch="${id}"]`);
+    if(event.target.dataset.decorationField === "color"){
+        if(/^#[0-9a-f]{6}$/i.test(event.target.value.trim())){
+            const color = event.target.value.trim().toUpperCase();
+            const picker = document.querySelector(`[data-decoration-color-picker="${id}"]`);
+            if(picker)
+                picker.value = color;
+            if(swatch)
+                swatch.style.setProperty("--decoration-color", color);
+        }
+        return;
+    }
+    if(event.target.matches("[data-decoration-color-picker]")){
+        const campo = document.querySelector(
+            `[data-decoration-id="${id}"][data-decoration-field="color"]`
+        );
+        if(campo)
+            campo.value = event.target.value.toUpperCase();
+        if(swatch)
+            swatch.style.setProperty("--decoration-color", event.target.value.toUpperCase());
+    }
+});
+document.getElementById("listaElementosDecoracion").addEventListener("click", event => {
+    const guardar = event.target.closest("[data-save-decoration]");
+    if(guardar){
+        const id = Number(guardar.dataset.saveDecoration);
+        const elemento = elementosDecoracion.find(item => item.id === id);
+        if(!elemento)
+            return;
+        const campos = document.querySelectorAll(
+            `[data-decoration-id="${id}"][data-decoration-field]`
+        );
+        campos.forEach(campo => {
+            elemento[campo.dataset.decorationField] = campo.value.trim();
+        });
+        if(/^#[0-9a-f]{6}$/i.test(elemento.color))
+            elemento.color = elemento.color.toUpperCase();
+        else
+            elemento.color = "#2563eb";
+        guardarEstado();
+        actualizarListaDecoracion();
+        dibujar();
+        return;
+    }
+    const rotar = event.target.closest("[data-rotate-decoration]");
+    if(rotar){
+        const id = Number(rotar.dataset.rotateDecoration);
+        const elemento = elementosDecoracion.find(item => item.id === id);
+        if(!elemento)
+            return;
+        guardarEstado();
+        elemento.rotacion = ((Number(elemento.rotacion) || 0) +
+            Number(rotar.dataset.rotation)) % 360;
+        decoracionSeleccionada = id;
+        actualizarListaDecoracion();
+        dibujar();
+        return;
+    }
+    const boton = event.target.closest("[data-remove-decoration]");
+    if(!boton)
+        return;
+    guardarEstado();
+    const id = Number(boton.dataset.removeDecoration);
+    elementosDecoracion = elementosDecoracion.filter(elemento => elemento.id !== id);
+    actualizarListaDecoracion();
+    dibujar();
+});
 document.querySelector(".section-visibility").addEventListener("change", event => {
     if(event.target.matches("[data-plan-layer]")){
         if(event.target.dataset.planLayer === "vertices"){
             mostrarVertices = event.target.checked;
-            document.getElementById("btnToggleVertices").textContent =
-                mostrarVertices ? "👁 Ocultar vértices" : "👁 Mostrar vértices";
         }
         dibujar();
     }
@@ -6043,7 +7242,6 @@ formularioSugerencias.addEventListener("submit", async event => {
             signal: controlador.signal
         });
     } catch(error) {
-        console.error("No se pudo confirmar el envío del mensaje.", error);
         estadoSugerencias.dataset.error = "true";
         estadoSugerencias.textContent =
             "No se ha podido confirmar el envío. Comprueba tu conexión antes de intentarlo de nuevo.";
@@ -6065,6 +7263,23 @@ formularioSugerencias.addEventListener("submit", async event => {
     formularioSugerencias.reset();
     estadoSugerencias.dataset.error = "false";
     estadoSugerencias.textContent = "Mensaje enviado. ¡Gracias por ayudarnos a mejorar!";
+});
+
+window.addEventListener("keydown", event => {
+    if(event.key !== "Delete" && event.key !== "Del")
+        return;
+    if(!Number.isInteger(decoracionSeleccionada))
+        return;
+    if(dialogoDecoracion && dialogoDecoracion.open)
+        return;
+    event.preventDefault();
+    guardarEstado();
+    elementosDecoracion = elementosDecoracion.filter(elemento =>
+        elemento.id !== decoracionSeleccionada
+    );
+    decoracionSeleccionada = null;
+    actualizarListaDecoracion();
+    dibujar();
 });
 
 window.addEventListener("keydown", e => {

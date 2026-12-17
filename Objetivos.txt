@@ -84,4 +84,75 @@ Notas de implementación:
 * La edición de longitud permite elegir el extremo que se desplaza y previsualizar vértices, tramos y áreas afectados. Admite pequeñas desviaciones de la horizontal o vertical sin corregirlas automáticamente, comprueba los recintos y sus zonas de techo, y conserva la selección de pintura. Deshacer restaura la geometría anterior.
 * Radiadores, tomas de agua, desagües, enchufes, interruptores y elementos personalizados se anclan a un tramo, guardan posición, altura opcional, cantidad y nota, y se agrupan por recinto.
 * El tamaño de cotas, etiquetas, vértices, aberturas y marcadores se ajusta al zoom dentro de límites mínimos y máximos; la edición de dimensiones tiene una sección propia, separada de puertas, ventanas e instalaciones.
+* Las capas de visibilidad se presentan como una pestaña flotante en la parte derecha del plano.
+* Los vértices tienen una dimensión reducida para evitar que ocupen demasiado espacio en el diagrama.
+* Los menús superiores de trabajo se presentan como pestañas para Dibujar, Recintos y elementos, Pintura, Decoración y Plano completo.
+* Al seleccionar una instalación en el plano se abre su edición y especificación.
+* La pestaña Decoración contiene una galería de elementos predefinidos con tamaños estándar para estimar distribución y medidas sobre el plano.
+* La galería predefinida incluye mesa de cocina, lavadora, cama matrimonial, silla, bañera, ducha y retrete.
+* Se pueden crear elementos decorativos personalizados indicando nombre, dimensiones ancho y largo, y forma rectangular, redonda u ovalada.
+* Los elementos decorativos predefinidos y personalizados pueden arrastrarse y colocarse sobre el plano.
+* Los elementos decorativos se conservan al deshacer, rehacer, exportar e importar el plano.
+* En la vista Plano completo no se muestra el panel izquierdo de herramientas.
+* El botón de ocultar vértices se elimina del menú de dibujo porque esta capa se controla desde la pestaña flotante de visibilidad.
+* La modificación de dimensiones de paredes se presenta en el menú de dibujo y no en el menú de recintos y elementos.
+* Los botones de elementos decorativos usan el mismo color que el elemento generado en el plano.
+* Los elementos decorativos admiten formas rectangulares, redondas, ovaladas, triangulares, trapezoidales, pentagonales y libres.
+* Los elementos personalizados se crean desde un pop-up donde se indican nombre, ancho, largo, forma y color.
+* Al guardar un elemento personalizado aparece en la galería y se conserva en una cookie del navegador para usos futuros.
+* Los elementos decorativos pueden seleccionarse en el plano y eliminarse pulsando la tecla Supr.
+* El menú izquierdo de Decoración usa el mismo formato de tarjetas, resumen plegable y distribución que los demás menús.
+* Los elementos de decoración pueden rotarse desde los controles del menú y conservan su ángulo al guardar o importar el plano.
+* Los elementos con forma libre se dibujan mediante un editor que reutiliza dirección con flechas, longitud en metros y el botón o Enter para añadir trazos.
+* Seleccionar una pared mantiene la pestaña activa; en Dibujar enfoca el editor de dimensiones y en Recintos enfoca puertas y ventanas.
+* Las opciones de tipo de instalación usan los mismos colores que sus indicadores en el plano.
+* Las tarjetas de cada recinto muestran las instalaciones pertenecientes debajo de puertas y ventanas, permitiendo resaltarlas en el plano sin modificarlas.
+* El volumen y la superficie de pintura aparecen una sola vez por recinto y los bloques de altura, techo, puertas, instalaciones y pintura están separados visualmente.
+* Los elementos decorativos muestran los controles de rotación sobre el propio elemento y su nombre permanece horizontal.
+* Las dimensiones de paredes no aparecen en la pestaña Decoración.
+* Las instalaciones con un roomId anterior al recalculado se reasignan al recinto correspondiente según su tramo y los vértices del recinto.
+* Existe un botón de cabecera para abrir el formulario de envío de correo y enviar sugerencias o información del plano.
+* La opción «Copiar datos del plano» no se ofrece porque exportar JSON conserva el mismo dato completo.
+* El control de importación incluye el título «Importar plano desde JSON» y una ayuda sobre el archivo requerido.
+* Un clic sobre una puerta, ventana o instalación selecciona el elemento sin modificarlo; el doble clic abre su edición.
+* Las instalaciones se muestran una sola vez, agrupadas dentro de su recinto, con tipo, tramo, distancia, altura, cantidad y nota.
+* Las dimensiones de paredes y el apartado de decoración utilizan el formato visual plegable de las demás secciones.
+* La decoración separa el generador de elementos y el listado de elementos presentes en tarjetas independientes.
+* El título describe generación de planos, distribución de recintos, acabados y elementos interiores.
+* El panel de elementos visibles aparece abierto por defecto y aplica automáticamente las capas asociadas a cada pestaña de trabajo.
+* Todos los apartados del menú lateral mantienen la misma estructura visual: tarjeta con icono, cabecera de 62 px y trazo de color en el borde izquierdo.
+* El apartado de elementos visibles aparece como un panel flotante compacto en la esquina inferior derecha y no altera la distribución de los menús.
+* Al crear un elemento decorativo se coloca en el centro visible del plano, teniendo en cuenta el zoom y desplazamiento actuales.
+* En la pestaña Pintura, cada pared puede guardar su color actual en formato HEX.
+* El registro de pintura de cada pared incluye tienda de compra, fecha de pintado y notas adicionales.
+* El color, tienda, fecha y notas de pintura se conservan al deshacer, rehacer, exportar e importar el plano.
+* Los controles de giro desaparecen al cambiar de selección, pulsar una zona vacía o cambiar de pestaña.
+* Los elementos decorativos solo pueden seleccionarse, modificarse, rotarse o desplazarse en la pestaña Decoración.
+* El botón Eliminar de los elementos decorativos mantiene su texto dentro del tamaño del botón.
+* Los elementos decorativos admiten color, potencia, fecha de compra, tienda, tara o peso y notas adicionales.
+* Al seleccionar un elemento decorativo en el plano, el menú lateral abre su tarjeta de características, desplaza la vista hacia ella y mueve el foco al primer campo.
+* El techo completo dispone de los mismos datos de pintura que las paredes: color HEX, selector de color, tienda, fecha y notas.
+* Los detalles adicionales de pintura de paredes y techo permanecen ocultos hasta desplegar cada superficie.
+* Al importar un plano, los recintos incluidos en el archivo se conservan aunque el primer recálculo no haya podido reconstruir el grafo.
+* Los campos de color de pared y techo muestran código HEX editable, paleta nativa y una muestra visual del color seleccionado.
+* Los recintos importados se conservan hasta que exista un cambio real de geometría en vértices o tramos.
+* La pestaña Decoración incluye la barra de deshacer, rehacer y descargar.
+* Los botones de navegación superior forman una única barra cohesiva con pestañas del mismo tamaño y fondo activo.
+* Las puertas y ventanas pueden abrir su modificación mediante doble clic en el plano o en su tarjeta del recinto.
+* Los botones Guardar y Cancelar de instalaciones se presentan separados y alineados dentro de las acciones del formulario.
+* La edición de color de decoraciones incluye entrada HEX, paleta y muestra visual.
+
+Alcance funcional completo:
+* El programa permite dibujar planos interiores mediante vértices y tramos, cerrar recintos y recalcular superficies, perímetros y volúmenes.
+* Incluye edición de dimensiones de muros, aberturas de puertas y ventanas, alturas generales, zonas de techo y sistemas de deshacer y rehacer.
+* Permite registrar radiadores, tomas de agua, desagües, enchufes, interruptores y elementos personalizados asociados a muros y recintos.
+* Permite distribuir elementos decorativos con dimensiones reales, formas estándar o personalizadas, rotación, arrastre y datos técnicos.
+* La pestaña Pintura permite seleccionar superficies, calcular consumo y conservar para cada pared y techo el color, tienda, fecha y notas de pintado.
+* El programa conserva la geometría, las características técnicas y las vistas de sección al exportar, importar o deshacer cambios.
+* Los menús superiores mantienen una jerarquía coherente: Dibujar, Recintos y elementos, Pintura, Decoración y Plano completo.
+* El plano completo oculta el panel lateral y mantiene disponibles los controles de zoom y ajuste.
+* Los elementos visibles se muestran como un panel flotante desplegable en la esquina inferior derecha.
+* Las tarjetas de información usan estructura plegable, cabeceras claras, iconos, trazos laterales y acciones alineadas para mantener coherencia visual.
+* Las puertas y ventanas pueden abrir su configuración con un doble clic en el plano o en la lista del recinto, llevando el foco al editor correspondiente.
+* El usuario puede enviar sugerencias o incidencias mediante el botón de correo de la cabecera.
 

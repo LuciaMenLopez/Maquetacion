@@ -9,15 +9,19 @@
 <body>
 
 <header class="page-header">
-    <div class="brand-mark" aria-hidden="true">⌂</div>
+    <svg class="brand-mark" viewBox="0 0 42 42" aria-hidden="true" focusable="false">
+        <rect x="8" y="8" width="26" height="26" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M8 21H21V8M21 21H34M21 21V34M21 21H8" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="21" cy="21" r="2.5" fill="currentColor"/>
+    </svg>
     <div>
-        <h1>Generador de plano interior</h1>
-        <p>Dibuja muros, cierra recintos y consulta superficies al instante.</p>
+        <h1>Diseño y distribución de espacios interiores</h1>
+        <p>Genera planos, organiza recintos, estima acabados y distribuye elementos.</p>
     </div>
     <button type="button" class="feedback-open" id="abrirSugerencias"
         aria-label="Enviar una sugerencia o informar de un problema" title="Sugerencias y problemas">
         <span aria-hidden="true">✉</span>
-        <span class="feedback-open-label">Sugerencias</span>
+        <span class="feedback-open-label">Mandarme correo</span>
     </button>
 </header>
 
@@ -25,10 +29,31 @@
     <button type="button" class="workspace-tab active" data-workspace="dibujar" aria-pressed="true">Dibujar</button>
     <button type="button" class="workspace-tab" data-workspace="recintos" aria-pressed="false">Recintos y elementos</button>
     <button type="button" class="workspace-tab" data-workspace="pintura" aria-pressed="false">Pintura</button>
+    <button type="button" class="workspace-tab" data-workspace="decoracion" aria-pressed="false">Decoración</button>
     <button type="button" class="workspace-tab" data-workspace="plano" aria-pressed="false">Plano completo</button>
 </nav>
 
-<div class="container">
+<details class="section-card section-visibility" open>
+    <summary>
+        <span class="section-icon" aria-hidden="true">◉</span>
+        <span class="section-summary-copy">
+            <span class="section-kicker">VISTA</span>
+            <strong>Elementos visibles</strong>
+        </span>
+        <span class="summary-chevron" aria-hidden="true">⌄</span>
+    </summary>
+    <div class="details-content visibility-content">
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="cotas" checked><span><strong>Cotas</strong></span></label>
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="instalaciones" checked><span><strong>Instalaciones</strong></span></label>
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="paredes" checked><span><strong>Paredes</strong></span></label>
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="aberturas" checked><span><strong>Puertas y ventanas</strong></span></label>
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="superficies" checked><span><strong>Recintos</strong></span></label>
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="techos" checked><span><strong>Techos</strong></span></label>
+        <label class="paint-choice"><input type="checkbox" data-plan-layer="vertices" checked><span><strong>Vértices</strong></span></label>
+    </div>
+</details>
+
+<div class="container" data-workspace="dibujar">
 
     <aside class="panel" data-workspace="dibujar" aria-label="Herramientas del plano">
 
@@ -53,27 +78,7 @@
 
 		</div>
 
-        <details class="section-card section-visibility" aria-labelledby="tituloVisibilidad">
-            <summary>
-            <div class="section-title-row">
-                <span class="section-icon" aria-hidden="true">◉</span>
-                <div>
-                    <p class="section-kicker">VISTA</p>
-                    <h2 id="tituloVisibilidad">Elementos visibles</h2>
-                </div>
-            </div>
-            </summary>
-            <p class="opening-help">Elige qué información mostrar en todas las secciones. Al editar un techo se muestran sus vértices y zonas.</p>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="cotas" checked><span><strong>Cotas</strong></span></label>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="instalaciones" checked><span><strong>Instalaciones</strong></span></label>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="paredes" checked><span><strong>Números de paredes</strong></span></label>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="aberturas" checked><span><strong>Símbolos de puertas y ventanas</strong></span></label>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="superficies" checked><span><strong>Superficies de recintos</strong></span></label>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="techos" checked><span><strong>Zonas de techo</strong></span></label>
-            <label class="paint-choice"><input type="checkbox" data-plan-layer="vertices" checked><span><strong>Vértices</strong></span></label>
-            <p class="opening-help">Al ocultar los símbolos de puertas y ventanas, los huecos siguen visibles.</p>
-        </details>
-		
+
 		<div class="section-card section-draw">
 			<div class="section-title-row">
 				<span class="section-icon" aria-hidden="true">↗</span>
@@ -170,17 +175,25 @@
 				Los cruces perpendiculares en mitad de un tramo no crean una conexión automática.
 				Usa este modo para cerrar el contorno en un vértice concreto.
 			</p>
-			
-			<button
-				type="button"
-				id="btnToggleVertices"
-				class="btn-secundario"
-				onclick="toggleVertices()">
-
-				👁 Ocultar vértices
-
-			</button>
 		</div>
+
+        <details class="section-card dimension-details" id="detalleDimensiones">
+            <summary>
+                <span class="section-icon dimension-icon" aria-hidden="true">↔</span>
+                <span class="section-summary-copy">
+                    <span class="section-kicker">MUROS</span>
+                    <strong>Dimensiones de paredes</strong>
+                </span>
+                <span class="summary-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="dimension-content">
+                <p class="opening-help">
+                    Los vértices ayudan a distinguir los tramos. Selecciona uno para
+                    revisar y cambiar su longitud.
+                </p>
+                <div id="editorDimensiones"></div>
+            </div>
+        </details>
 
 		<details class="section-card section-import">
 			<summary>
@@ -200,17 +213,10 @@
 				Exportar crea un archivo nuevo versionado. Importar valida una copia antes
 				de cargarla; nunca modifica el archivo seleccionado.
 			</p>
-
-			<button type="button" class="btn-secundario"
-					onclick="copiarDatosPlano()">
-				Copiar datos del plano
-			</button>
-			<p class="copy-help">
-				Incluye geometría, alturas, puertas, ventanas e instalaciones en un JSON que se puede volver a importar.
-			</p>
-			<p class="copy-feedback" id="estadoCopiarPlano" role="status"
-					aria-live="polite"></p>
-
+			<label class="import-plan-label" for="importarJson">
+				<strong>Importar plano desde JSON</strong>
+				<span>Selecciona un archivo .json previamente exportado</span>
+			</label>
 			<input
 				type="file"
 				id="importarJson"
@@ -275,24 +281,6 @@
 						Las aberturas se descuentan de la pared del recinto en que aparecen.
 						Los arcos se estiman como huecos rectangulares.
 					</p>
-				</div>
-			</details>
-
-			<details class="dimension-details" id="detalleDimensiones">
-				<summary>
-					<span class="section-icon dimension-icon" aria-hidden="true">↔</span>
-					<span class="section-summary-copy">
-						<span class="section-kicker">MUROS</span>
-						<strong>Dimensiones de paredes</strong>
-					</span>
-					<span class="summary-chevron" aria-hidden="true">⌄</span>
-				</summary>
-				<div class="dimension-content">
-					<p class="opening-help">
-						Los vértices ayudan a distinguir los tramos. Selecciona uno para
-						revisar y cambiar su longitud.
-					</p>
-					<div id="editorDimensiones"></div>
 				</div>
 			</details>
 
@@ -363,6 +351,46 @@
 			<p id="estadoCalculos" class="calculation-note" aria-live="polite"></p>
 			</div>
 		</details>
+
+        <details class="section-card section-decoration" open>
+            <summary>
+                <span class="section-icon" aria-hidden="true">▦</span>
+                <span class="section-summary-copy">
+                    <span class="section-kicker">ESTIMACIÓN</span>
+                    <strong>Generador de elementos</strong>
+                </span>
+                <span class="summary-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="details-content decoration-content">
+                <p class="opening-help">Añade elementos predefinidos o crea uno personalizado.</p>
+                <div class="decoration-gallery" id="galeriaDecoracionPredefinida" aria-label="Elementos predefinidos">
+                    <button type="button" data-decoration-template="mesa-cocina" data-name="Mesa de cocina" data-width="1.20" data-height="0.80" data-shape="rectangular" data-color="#2563eb"><span class="decoration-preview rectangular" style="--element-color:#2563eb"></span><strong>Mesa de cocina</strong><small>1.20 × 0.80 m</small></button>
+                    <button type="button" data-decoration-template="lavadora" data-name="Lavadora" data-width="0.60" data-height="0.60" data-shape="rectangular" data-color="#0891b2"><span class="decoration-preview rectangular" style="--element-color:#0891b2"></span><strong>Lavadora</strong><small>0.60 × 0.60 m</small></button>
+                    <button type="button" data-decoration-template="cama-matrimonial" data-name="Cama matrimonial" data-width="1.90" data-height="1.40" data-shape="rectangular" data-color="#7c3aed"><span class="decoration-preview rectangular" style="--element-color:#7c3aed"></span><strong>Cama matrimonial</strong><small>1.90 × 1.40 m</small></button>
+                    <button type="button" data-decoration-template="silla" data-name="Silla" data-width="0.50" data-height="0.50" data-shape="redondo" data-color="#16a34a"><span class="decoration-preview redondo" style="--element-color:#16a34a"></span><strong>Silla</strong><small>0.50 × 0.50 m</small></button>
+                    <button type="button" data-decoration-template="banera" data-name="Bañera" data-width="1.70" data-height="0.75" data-shape="ovalado" data-color="#0d9488"><span class="decoration-preview ovalado" style="--element-color:#0d9488"></span><strong>Bañera</strong><small>1.70 × 0.75 m</small></button>
+                    <button type="button" data-decoration-template="ducha" data-name="Ducha" data-width="0.90" data-height="0.90" data-shape="ovalado" data-color="#ea580c"><span class="decoration-preview ovalado" style="--element-color:#ea580c"></span><strong>Ducha</strong><small>0.90 × 0.90 m</small></button>
+                    <button type="button" data-decoration-template="retrete" data-name="Retrete" data-width="0.45" data-height="0.65" data-shape="ovalado" data-color="#64748b"><span class="decoration-preview ovalado" style="--element-color:#64748b"></span><strong>Retrete</strong><small>0.45 × 0.65 m</small></button>
+                </div>
+                <button type="button" id="abrirDecoracionPersonalizada" class="btn-principal decoration-create">Crear elemento personalizado ＋</button>
+            </div>
+        </details>
+
+        <details class="section-card section-decoration-list" open>
+            <summary>
+                <span class="section-icon" aria-hidden="true">▣</span>
+                <span class="section-summary-copy">
+                    <span class="section-kicker">PLANO</span>
+                    <strong>Elementos presentes</strong>
+                </span>
+                <span class="summary-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="details-content decoration-content">
+                <p class="opening-help">Arrastra los elementos sobre el plano. Selecciónalos y pulsa Supr para eliminarlos.</p>
+                <div id="listaElementosDecoracion" class="decoration-list"></div>
+            </div>
+        </details>
+
 		
     </aside>
 
@@ -415,10 +443,56 @@
 
 </div>
 
+<dialog class="feedback-dialog decoration-dialog" id="dialogoDecoracion"
+    aria-labelledby="tituloDecoracion">
+    <div class="feedback-heading">
+        <h2 id="tituloDecoracion">Elemento personalizado</h2>
+        <button type="button" id="cerrarDecoracion" class="feedback-close"
+            aria-label="Cerrar">×</button>
+    </div>
+    <form id="formDecoracionPersonalizada">
+        <label for="decoracionNombre">Nombre del elemento</label>
+        <input id="decoracionNombre" type="text" maxlength="60" required placeholder="Ej.: Armario">
+        <div class="decoration-fields">
+            <label for="decoracionAncho">Ancho (m)</label>
+            <input id="decoracionAncho" type="number" min="0.1" step="0.01" required value="1">
+            <label for="decoracionLargo">Largo (m)</label>
+            <input id="decoracionLargo" type="number" min="0.1" step="0.01" required value="1">
+        </div>
+        <label for="decoracionForma">Forma</label>
+        <select id="decoracionForma">
+            <option value="rectangular">Rectangular</option>
+            <option value="redondo">Redonda</option>
+            <option value="ovalado">Ovalada</option>
+            <option value="triangular">Triangular</option>
+            <option value="trapezoidal">Trapezoidal</option>
+            <option value="pentagonal">Pentagonal</option>
+            <option value="libre">Forma libre</option>
+        </select>
+        <div class="decoracion-libre-editor" id="decoracionLibreEditor" hidden>
+            <p class="opening-help">Dibuja el contorno con dirección, longitud y el botón Añadir trazo.</p>
+            <svg id="decoracionLibrePlano" viewBox="0 0 300 220" aria-label="Editor de elemento libre"></svg>
+            <div class="decoration-direction-controls" role="group" aria-label="Dirección del trazo">
+                <button type="button" class="dir-pill active" data-decoration-direction="R" aria-pressed="true">➡ Derecha</button>
+                <button type="button" class="dir-pill" data-decoration-direction="U" aria-pressed="false">⬆ Arriba</button>
+                <button type="button" class="dir-pill" data-decoration-direction="L" aria-pressed="false">⬅ Izquierda</button>
+                <button type="button" class="dir-pill" data-decoration-direction="D" aria-pressed="false">⬇ Abajo</button>
+            </div>
+            <label for="decoracionLibreLongitud">Longitud del trazo <span>metros</span></label>
+            <input id="decoracionLibreLongitud" type="number" min="0.01" step="0.01" value="0.50">
+            <button type="button" id="decoracionLibreAnadir" class="btn-principal">Añadir trazo ＋</button>
+        </div>
+        <label for="decoracionColor">Color</label>
+        <input id="decoracionColor" type="color" value="#475569">
+        <p class="opening-help">El elemento se guardará en la galería de este navegador.</p>
+        <button type="submit" class="btn-principal">Guardar elemento ＋</button>
+    </form>
+</dialog>
+
 <dialog class="feedback-dialog" id="dialogoSugerencias"
     aria-labelledby="tituloSugerencias" aria-describedby="ayudaSugerencias">
     <div class="feedback-heading">
-        <h2 id="tituloSugerencias">Sugerencias y problemas</h2>
+        <h2 id="tituloSugerencias">Mandarme correo</h2>
         <button type="button" id="cerrarSugerencias" class="feedback-close"
             aria-label="Cerrar formulario">×</button>
     </div>
