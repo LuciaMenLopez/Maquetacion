@@ -18,11 +18,18 @@
         <h1>Diseño y distribución de espacios interiores</h1>
         <p>Genera planos, organiza recintos, estima acabados y distribuye elementos.</p>
     </div>
-    <button type="button" class="feedback-open" id="abrirSugerencias"
-        aria-label="Enviar una sugerencia o informar de un problema" title="Sugerencias y problemas">
-        <span aria-hidden="true">✉</span>
-        <span class="feedback-open-label">Mandarme correo</span>
-    </button>
+    <div class="header-actions">
+        <button type="button" class="tutorial-open" id="abrirTutorial"
+            aria-label="Iniciar el tutorial guiado">
+            <span aria-hidden="true">?</span>
+            <span>Tutorial</span>
+        </button>
+        <button type="button" class="feedback-open" id="abrirSugerencias"
+            aria-label="Enviar una sugerencia o informar de un problema" title="Sugerencias y problemas">
+            <span aria-hidden="true">✉</span>
+            <span class="feedback-open-label">Mandarme correo</span>
+        </button>
+    </div>
 </header>
 
 <nav class="workspace-nav" aria-label="Secciones de trabajo">
@@ -441,6 +448,24 @@
         </svg>
     </main>
 
+</div>
+
+<div id="tutorialOverlay" class="tutorial-overlay" hidden aria-hidden="true">
+    <div id="tutorialSpotlight" class="tutorial-spotlight"></div>
+    <article class="tutorial-card" role="dialog" aria-modal="true"
+        aria-labelledby="tutorialTitulo" aria-describedby="tutorialDescripcion">
+        <div class="tutorial-card-heading">
+            <span id="tutorialContador" class="tutorial-counter">1/17</span>
+            <button type="button" id="terminarTutorial" class="tutorial-end">Terminar tutorial</button>
+        </div>
+        <p id="tutorialTema" class="tutorial-topic">Introducción</p>
+        <h2 id="tutorialTitulo">Bienvenido al plano interior</h2>
+        <p id="tutorialDescripcion">Este recorrido te muestra las principales herramientas.</p>
+        <div class="tutorial-card-actions">
+            <button type="button" id="tutorialAnterior" class="btn-secundario">Anterior</button>
+            <button type="button" id="tutorialSiguiente" class="btn-principal">Siguiente</button>
+        </div>
+    </article>
 </div>
 
 <dialog class="feedback-dialog decoration-dialog" id="dialogoDecoracion"

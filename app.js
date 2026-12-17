@@ -185,8 +185,6 @@ function restaurarEstado(estado){
     previsualizacionDimension = null;
 
     actualizarIndicadorZoom();
-    cargarPlantillasDecoracion();
-    configurarCapasPorSeccion("dibujar");
     actualizar();
 }
 
@@ -7386,12 +7384,166 @@ window.addEventListener(
         ){
 
             e.preventDefault();
-
             rehacerAccion();
 
         }
 
     }
 );
+
+const tutorialSlides = [
+    { workspace: "dibujar", tema: "Introducción", titulo: "El plano interior", descripcion: "Esta aplicación permite dibujar muros, organizar recintos, estimar superficies y distribuir elementos.", selector: ".page-header" },
+    { workspace: "dibujar", tema: "Navegación", titulo: "Pestañas de trabajo", descripcion: "Cambia entre dibujo, recintos e instalaciones, pintura, decoración y plano completo.", selector: ".workspace-nav" },
+    { workspace: "dibujar", tema: "Acciones", titulo: "Deshacer, rehacer y guardar", descripcion: "Desde esta barra puedes deshacer o rehacer cambios y exportar el plano.", selector: ".toolbar" },
+    { workspace: "dibujar", tema: "Dibujo", titulo: "Añadir nuevos tramos", descripcion: "Elige dirección, introduce la longitud en metros y pulsa Añadir tramo o Enter.", selector: ".section-draw" },
+    { workspace: "dibujar", tema: "Recintos", titulo: "Conectar vértices", descripcion: "Activa la conexión para cerrar recorridos y formar recintos.", selector: "#btnCerrarRecinto" },
+    { workspace: "dibujar", tema: "Dimensiones", titulo: "Modificar muros", descripcion: "Selecciona un tramo y cambia su longitud desde este apartado.", selector: "#detalleDimensiones", openSelector: "#detalleDimensiones" },
+    { workspace: "recintos", tema: "Recintos", titulo: "Habitaciones y alturas", descripcion: "Consulta superficies, añade alturas y organiza cada recinto.", selector: '[data-section="rooms"]', openSelector: '[data-section="rooms"]' },
+    { workspace: "recintos", tema: "Aberturas", titulo: "Puertas y ventanas", descripcion: "Selecciona un muro y haz doble clic para abrir su configuración.", selector: "#detalleAberturas", openSelector: "#detalleAberturas" },
+    { workspace: "recintos", tema: "Instalaciones", titulo: "Elementos de instalación", descripcion: "Añade radiadores, agua, desagües, enchufes e interruptores a un tramo.", selector: "#detalleInstalaciones", openSelector: "#detalleInstalaciones" },
+    { workspace: "dibujar", tema: "Archivos", titulo: "Importar y exportar", descripcion: "Guarda una copia JSON o carga un plano previamente exportado.", selector: ".section-import", openSelector: ".section-import" },
+    { workspace: "dibujar", tema: "Plano", titulo: "Dibujo y zoom", descripcion: "Selecciona elementos, arrastra el plano y utiliza los controles de zoom y ajuste.", selector: "#plano" },
+    { workspace: "dibujar", tema: "Vista", titulo: "Elementos visibles", descripcion: "Activa o desactiva cotas, instalaciones, paredes, aberturas, recintos, techos y vértices.", selector: ".section-visibility", openSelector: ".section-visibility" },
+    { workspace: "pintura", tema: "Pintura", titulo: "Seleccionar superficies", descripcion: "Esta pestaña permite seleccionar techos y paredes para la estimación.", selector: ".room-paint-group", openSelector: '[data-section="rooms"]' },
+    { workspace: "pintura", tema: "Paredes", titulo: "Datos de la pared", descripcion: "Despliega una pared para guardar color, tienda, fecha y notas de pintado.", selector: ".wall-paint-card:first-of-type", openSelector: ".room-paint-group" },
+    { workspace: "pintura", tema: "Techo", titulo: "Datos del techo", descripcion: "El techo dispone de los mismos datos de pintura que las paredes.", selector: ".ceiling-paint-card", openSelector: ".room-paint-group", abrirNotasTecho: true },
+    { workspace: "decoracion", tema: "Decoración", titulo: "Elementos de distribución", descripcion: "Añade muebles y electrodomésticos con medidas reales sobre el plano.", selector: ".section-decoration", openSelector: ".section-decoration" },
+    { workspace: "decoracion", tema: "Decoración", titulo: "Elementos presentes", descripcion: "Selecciona, rota, mueve o elimina elementos decorativos del plano.", selector: ".section-decoration-list", openSelector: ".section-decoration-list" },
+    { workspace: "decoracion", tema: "Ayuda", titulo: "Personalización y soporte", descripcion: "Crea elementos personalizados y usa Mandarme correo para enviar sugerencias o incidencias.", selector: "#abrirSugerencias" },
+    { workspace: "plano", tema: "Vista completa", titulo: "Plano completo", descripcion: "Oculta el panel lateral y amplía el plano al espacio disponible.", selector: "#plano" }
+];
+
+let tutorialIndice = 0;
+let tutorialAnteriorFoco = null;
+
+function iniciarTutorial(){
+    tutorialIndice = 0;
+    tutorialAnteriorFoco = document.activeElement;
+    const overlay = document.getElementById("tutorialOverlay");
+    overlay.hidden = false;
+    overlay.setAttribute("aria-hidden", "false");
+    mostrarPasoTutorial();
+}
+
+function terminarTutorial(){
+    const overlay = document.getElementById("tutorialOverlay");
+    document.querySelectorAll(".tutorial-highlight").forEach(elemento =>
+        elemento.classList.remove("tutorial-highlight")
+    );
+    document.getElementById("tutorialSpotlight").style.width = "0";
+    document.getElementById("tutorialSpotlight").style.height = "0";
+    overlay.hidden = true;
+    overlay.setAttribute("aria-hidden", "true");
+    if(tutorialAnteriorFoco && typeof tutorialAnteriorFoco.focus === "function")
+        tutorialAnteriorFoco.focus();
+}
+
+function mostrarPasoTutorial(){
+    const slide = tutorialSlides[tutorialIndice];
+    if(!slide)
+        return;
+    if(seccionTrabajo !== slide.workspace)
+        seleccionarSeccionTrabajo(slide.workspace);
+    if(slide.openSelector){
+        const desplegable = document.querySelector(slide.openSelector);
+        if(desplegable && "open" in desplegable)
+            desplegable.open = true;
+    }
+    if(slide.titulo === "Datos de la pared"){
+        const primeraPared = document.querySelector(".wall-paint-card");
+        if(primeraPared){
+            const nota = primeraPared.querySelector(".wall-paint-notes");
+            if(nota)
+                nota.open = true;
+        }
+    }
+    if(slide.abrirNotasTecho){
+        const notas = document.querySelector(".ceiling-paint-card .wall-paint-notes");
+        if(notas)
+            notas.open = true;
+    }
+    document.getElementById("tutorialContador").textContent =
+        `${tutorialIndice + 1}/${tutorialSlides.length}`;
+    document.getElementById("tutorialTema").textContent = slide.tema;
+    document.getElementById("tutorialTitulo").textContent = slide.titulo;
+    document.getElementById("tutorialDescripcion").textContent = slide.descripcion;
+    document.getElementById("tutorialAnterior").disabled = tutorialIndice === 0;
+    document.getElementById("tutorialSiguiente").textContent =
+        tutorialIndice === tutorialSlides.length - 1 ? "Finalizar" : "Siguiente";
+    setTimeout(() => {
+        document.querySelectorAll(".tutorial-highlight").forEach(elemento =>
+            elemento.classList.remove("tutorial-highlight")
+        );
+        const objetivo = document.querySelector(slide.selector);
+        if(!objetivo)
+            return;
+        objetivo.classList.add("tutorial-highlight");
+        objetivo.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+        setTimeout(() => {
+            const rect = objetivo.getBoundingClientRect();
+            const padding = 8;
+            const spotlight = document.getElementById("tutorialSpotlight");
+            spotlight.style.left = `${Math.max(8, rect.left - padding)}px`;
+            spotlight.style.top = `${Math.max(8, rect.top - padding)}px`;
+            spotlight.style.width = `${Math.max(32, rect.width + padding * 2)}px`;
+            spotlight.style.height = `${Math.max(32, rect.height + padding * 2)}px`;
+            posicionarTarjetaTutorial(rect);
+        }, 180);
+    }, 80);
+}
+
+function posicionarTarjetaTutorial(rectObjetivo){
+    const card = document.querySelector(".tutorial-card");
+    if(!card)
+        return;
+    const margen = 16;
+    const anchoCard = Math.min(390, window.innerWidth - 32);
+    const altoCard = card.getBoundingClientRect().height || 220;
+    let left = rectObjetivo.left > window.innerWidth / 2
+        ? rectObjetivo.left - anchoCard - margen
+        : rectObjetivo.right + margen;
+    if(left < margen)
+        left = margen;
+    if(left + anchoCard > window.innerWidth - margen)
+        left = window.innerWidth - anchoCard - margen;
+    let top = rectObjetivo.top;
+    if(top + altoCard > window.innerHeight - margen)
+        top = window.innerHeight - altoCard - margen;
+    if(top < margen)
+        top = margen;
+    card.style.left = `${left}px`;
+    card.style.right = "auto";
+    card.style.top = `${top}px`;
+    card.style.bottom = "auto";
+}
+
+function siguientePasoTutorial(){
+    if(tutorialIndice >= tutorialSlides.length - 1){
+        terminarTutorial();
+        return;
+    }
+    tutorialIndice++;
+    mostrarPasoTutorial();
+}
+
+function anteriorPasoTutorial(){
+    if(tutorialIndice <= 0)
+        return;
+    tutorialIndice--;
+    mostrarPasoTutorial();
+}
+
+document.getElementById("abrirTutorial").addEventListener("click", iniciarTutorial);
+document.getElementById("terminarTutorial").addEventListener("click", terminarTutorial);
+document.getElementById("tutorialAnterior").addEventListener("click", anteriorPasoTutorial);
+document.getElementById("tutorialSiguiente").addEventListener("click", siguientePasoTutorial);
+window.addEventListener("keydown", event => {
+    if(event.key === "Escape" && !document.getElementById("tutorialOverlay").hidden)
+        terminarTutorial();
+});
+window.addEventListener("resize", () => {
+    if(!document.getElementById("tutorialOverlay").hidden)
+        mostrarPasoTutorial();
+});
 
 actualizar();

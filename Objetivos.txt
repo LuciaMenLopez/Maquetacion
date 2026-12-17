@@ -141,6 +141,10 @@ Notas de implementación:
 * Las puertas y ventanas pueden abrir su modificación mediante doble clic en el plano o en su tarjeta del recinto.
 * Los botones Guardar y Cancelar de instalaciones se presentan separados y alineados dentro de las acciones del formulario.
 * La edición de color de decoraciones incluye entrada HEX, paleta y muestra visual.
+* Existe un tutorial guiado accesible desde la cabecera, junto al botón Mandarme correo.
+* El tutorial contiene una cantidad ajustada de diapositivas, según las zonas necesarias, con tema, título, explicación y contador.
+* Cada diapositiva cambia a la pestaña correspondiente y resalta su zona con un spotlight mientras oscurece el resto.
+* El tutorial permite avanzar, retroceder y finalizar desde la tarjeta flotante.
 
 Alcance funcional completo:
 * El programa permite dibujar planos interiores mediante vértices y tramos, cerrar recintos y recalcular superficies, perímetros y volúmenes.
